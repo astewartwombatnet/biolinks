@@ -396,6 +396,29 @@ class BioLinks_Admin
             </div>
 
             <div class="bl-section">
+                <h2><?php esc_html_e('Layout', 'biolinks'); ?></h2>
+                <table class="form-table">
+                    <tr>
+                        <th><?php esc_html_e('Display', 'biolinks'); ?></th>
+                        <td>
+                            <fieldset>
+                                <label>
+                                    <input type="checkbox" name="show_buttons" id="bl-show-buttons" value="1" <?php checked(($config['show_buttons'] ?? '1') === '1'); ?>>
+                                    <?php esc_html_e('Show buttons', 'biolinks'); ?>
+                                </label>
+                                <br>
+                                <label>
+                                    <input type="checkbox" name="show_post_grid" id="bl-show-post-grid" value="1" <?php checked(($config['show_post_grid'] ?? '1') === '1'); ?>>
+                                    <?php esc_html_e('Show Instagram post grid', 'biolinks'); ?>
+                                </label>
+                                <p class="description"><?php esc_html_e('The grid shows the Instagram posts you linked in the Instagram tab, below the buttons.', 'biolinks'); ?></p>
+                            </fieldset>
+                        </td>
+                    </tr>
+                </table>
+            </div>
+
+            <div class="bl-section">
                 <h2><?php esc_html_e('Accent color', 'biolinks'); ?></h2>
                 <table class="form-table">
                     <tr>
@@ -855,6 +878,9 @@ class BioLinks_Admin
 
             $color = sanitize_hex_color(wp_unslash($_POST['accent_color'] ?? '#0a7286'));
             BioLinks_DB::set_config('accent_color', $color ?: '#0a7286');
+
+            BioLinks_DB::set_config('show_buttons', isset($_POST['show_buttons']) ? '1' : '0');
+            BioLinks_DB::set_config('show_post_grid', isset($_POST['show_post_grid']) ? '1' : '0');
 
             $show_credit = isset($_POST['show_credit']) ? '1' : '0';
             BioLinks_DB::set_config('show_credit', $show_credit);

@@ -1,0 +1,239 @@
+<?php
+require __DIR__ . '/bootstrap.php';
+
+const BL_IG = 'https://graph.instagram.com/';
+const BL_CDN = 'https://scontent.example.test/';
+const BL_UNLINKED_CAPTION = 'Unlinked winter promo';
+
+function bl_json(array $body, int $code = 200): array
+{
+    return ['code' => $code, 'body' => (string) wp_json_encode($body)];
+}
+
+function bl_feed_item(string $id, string $caption, string $timestamp): array
+{
+    return [
+        'id' => $id,
+        'caption' => $caption,
+        'media_type' => 'IMAGE',
+        'media_url' => BL_CDN . "$id.jpg",
+        'permalink' => "https://www.instagram.com/p/$id/",
+        'timestamp' => $timestamp,
+    ];
+}
+
+function bl_media_id(string $ig_id): int
+{
+    foreach (BioLinks_DB::get_ig_media_list() as $row) {
+        if ($row->ig_id === $ig_id) {
+            return (int) $row->id;
+        }
+    }
+    return 0;
+}
+
+function bl_page_path(): string
+{
+    BioLinks_DB::ensure_page();
+    $url = (string) get_permalink((int) BioLinks_DB::get_config('page_id'));
+    return substr($url, strlen(untrailingslashit(home_url())));
+}
+
+function bl_xpath(string $html): DOMXPath
+{
+    $document = new DOMDocument();
+    $previous = libxml_use_internal_errors(true);
+    $document->loadHTML($html);
+    libxml_clear_errors();
+    libxml_use_internal_errors($previous);
+    return new DOMXPath($document);
+}
+
+function bl_post_anchors(string $html): array
+{
+    $anchors = [];
+    foreach (bl_xpath($html)->query('//a[@class="biolinks-post"]') as $anchor) {
+        $anchors[] = $anchor;
+    }
+    return $anchors;
+}
+
+function bl_click_count(int $link_id): int
+{
+    return (int) BioLinks_DB::get_link($link_id)->click_count;
+}
+
+function bl_admin_cookie_header(): string
+{
+    $expiration = time() + HOUR_IN_SECONDS;
+    $session = WP_Session_Tokens::get_instance(1)->create($expiration);
+    $logged_in = wp_generate_auth_cookie(1, $expiration, 'logged_in', $session);
+    $_COOKIE[LOGGED_IN_COOKIE] = $logged_in;
+    return AUTH_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie(1, $expiration, 'auth', $session))
+        . '; ' . LOGGED_IN_COOKIE . '=' . rawurlencode($logged_in);
+}
+
+wp_set_current_user(1);
+
+bl_reset();
+$feed = [
+    bl_feed_item('new', "Coverage map is live\nSecond line", '2026-12-03T00:00:00+0000'),
+    bl_feed_item('mid', BL_UNLINKED_CAPTION, '2026-12-02T00:00:00+0000'),
+    bl_feed_item('old', "Fibre plans from \$59\nMore details", '2026-12-01T00:00:00+0000'),
+];
+bl_stub_http([
+    BL_IG . 'me/media?' => static fn(): array => bl_json(['data' => $feed]),
+    BL_CDN => bl_jpeg_response(),
+]);
+BioLinks_DB::set_config('ig_token', 'tok');
+(new BioLinks_Sync())->run();
+
+$new_link = BioLinks_DB::attach_link_to_ig_media(bl_media_id('new'), 'https://wombatnet.example.test/coverage', 'Check coverage');
+$old_link = BioLinks_DB::attach_link_to_ig_media(bl_media_id('old'), 'https://wombatnet.example.test/plans', '');
+$button_link = BioLinks_DB::insert_link([
+    'link_name' => 'Support centre',
+    'link_url' => 'https://wombatnet.example.test/support',
+    'position' => 0,
+]);
+bl_assert($new_link > 0 && $old_link > 0 && $button_link > 0, 'seed links exist');
+
+$path = bl_page_path();
+$page = bl_http('GET', $path);
+bl_assert_same(200, $page['code'], 'the BioLinks page loads');
+$html = $page['body'];
+
+$anchors = bl_post_anchors($html);
+bl_assert_same(2, count($anchors), 'the page shows one tile per linked post');
+bl_assert_same(
+    [(string) $new_link, (string) $old_link],
+    array_map(static fn(DOMElement $a): string => $a->getAttribute('data-id'), $anchors),
+    'tiles are newest first and carry their link id'
+);
+bl_assert_same(
+    ['https://wombatnet.example.test/coverage', 'https://wombatnet.example.test/plans'],
+    array_map(static fn(DOMElement $a): string => $a->getAttribute('href'), $anchors),
+    'tiles link to their destination'
+);
+foreach ($anchors as $anchor) {
+    bl_assert_same('_blank', $anchor->getAttribute('target'), 'tiles open in a new tab');
+    bl_assert_same('noopener noreferrer', $anchor->getAttribute('rel'), 'tiles carry rel noopener noreferrer');
+}
+bl_assert_same(1, substr_count($html, 'class="biolinks-posts"'), 'one grid container');
+bl_assert_same(1, substr_count($html, 'class="biolinks-post-label"'), 'only the labelled post has a label');
+bl_assert(
+    str_contains($html, '<span class="biolinks-post-label">Check coverage</span>'),
+    'the label text is shown'
+);
+bl_assert(!str_contains($html, BL_UNLINKED_CAPTION), "the unlinked post's caption appears nowhere");
+
+$xpath = bl_xpath($html);
+$images = $xpath->query('//a[@class="biolinks-post"]/img');
+bl_assert_same(2, $images->length, 'each tile has an image');
+$alts = [];
+foreach ($images as $image) {
+    $alts[] = $image->getAttribute('alt');
+    bl_assert(str_contains($image->getAttribute('class'), 'biolinks-post-image'), 'tile image class');
+    bl_assert_same('lazy', $image->getAttribute('loading'), 'tile images load lazily');
+    bl_assert(
+        str_starts_with($image->getAttribute('src'), content_url('/uploads/')),
+        'tile images come from the uploads folder: ' . $image->getAttribute('src')
+    );
+}
+bl_assert_same(['Coverage map is live', 'Fibre plans from $59'], $alts, 'alt text is the first caption line');
+
+foreach (['graph.instagram.com', 'cdninstagram', 'scontent'] as $host) {
+    bl_assert(!str_contains($html, $host), "the page makes no request to $host");
+}
+
+$long_caption = str_repeat('a', 130) . "\nsecond";
+$GLOBALS['wpdb']->update(BioLinks_DB::table_ig_media(), ['caption' => $long_caption], ['id' => bl_media_id('new')]);
+$GLOBALS['wpdb']->update(BioLinks_DB::table_ig_media(), ['caption' => " \n  "], ['id' => bl_media_id('old')]);
+$alts = array_map(
+    static fn(DOMElement $image): string => $image->getAttribute('alt'),
+    iterator_to_array(bl_xpath(bl_http('GET', $path)['body'])->query('//a[@class="biolinks-post"]/img'))
+);
+bl_assert_same([str_repeat('a', 120), 'Instagram post'], $alts, 'alt text is cut to 120 characters and falls back without a caption');
+$GLOBALS['wpdb']->update(BioLinks_DB::table_ig_media(), ['caption' => ''], ['id' => bl_media_id('new')]);
+$first_image = bl_xpath(bl_http('GET', $path)['body'])->query('//a[@class="biolinks-post"]/img')->item(0);
+bl_assert_same('Check coverage', $first_image?->getAttribute('alt'), 'alt text falls back to the label');
+
+bl_assert(str_contains($html, 'class="biolinks-links"'), 'buttons shown by default');
+bl_assert(str_contains($html, 'https://wombatnet.example.test/support'), 'the ordinary button is shown by default');
+bl_assert(
+    strpos($html, 'class="biolinks-links"') < strpos($html, 'class="biolinks-posts"'),
+    'the grid sits below the buttons'
+);
+
+BioLinks_DB::set_config('show_buttons', '0');
+$html = bl_http('GET', $path)['body'];
+bl_assert(!str_contains($html, 'class="biolinks-links"'), 'show_buttons off hides the buttons block');
+bl_assert(!str_contains($html, 'https://wombatnet.example.test/support'), 'show_buttons off hides the ordinary button');
+bl_assert_same(2, count(bl_post_anchors($html)), 'show_buttons off keeps the grid');
+
+BioLinks_DB::set_config('show_buttons', '1');
+BioLinks_DB::set_config('show_post_grid', '0');
+$html = bl_http('GET', $path)['body'];
+bl_assert(!str_contains($html, 'class="biolinks-posts"'), 'show_post_grid off hides the grid');
+bl_assert_same(0, count(bl_post_anchors($html)), 'show_post_grid off shows no tiles');
+bl_assert(str_contains($html, 'https://wombatnet.example.test/support'), 'show_post_grid off keeps the ordinary button');
+BioLinks_DB::set_config('show_post_grid', '1');
+
+BioLinks_DB::detach_link_from_ig_media(bl_media_id('new'));
+BioLinks_DB::detach_link_from_ig_media(bl_media_id('old'));
+$html = bl_http('GET', $path)['body'];
+bl_assert(!str_contains($html, 'class="biolinks-posts"'), 'no grid container without public posts');
+
+$old_link = BioLinks_DB::attach_link_to_ig_media(bl_media_id('old'), 'https://wombatnet.example.test/plans', '');
+delete_transient('biolinks_rate_' . md5('127.0.0.1' . $old_link));
+bl_assert_same(0, bl_click_count($old_link), 'the post link starts with no clicks');
+$response = bl_http(
+    'POST',
+    '/wp-admin/admin-ajax.php',
+    ['action' => 'biolinks_click', 'link_id' => (string) $old_link],
+    ['User-Agent' => 'Mozilla/5.0 (iPhone)']
+);
+bl_assert_same(200, $response['code'], 'the click beacon accepts a post link');
+bl_assert(str_contains($response['body'], '"success":true'), 'the click beacon succeeds: ' . $response['body']);
+bl_assert_same(1, bl_click_count($old_link), 'the post click is counted');
+$per_link = [];
+foreach (BioLinks_DB::get_clicks_per_link(30) as $row) {
+    $per_link[(int) $row->id] = (int) $row->clicks;
+}
+bl_assert_same(1, $per_link[$old_link] ?? null, 'the Stats tab counts the post click');
+
+$front_js = (string) file_get_contents(BIOLINKS_PATH . 'assets/front.js');
+bl_assert(
+    str_contains($front_js, "'.biolinks-link, .biolinks-social, .biolinks-post'"),
+    'front.js sends the click beacon for post tiles'
+);
+
+$cookie = bl_admin_cookie_header();
+$response = bl_http('GET', '/wp-admin/admin.php?page=biolinks&tab=appearance', [], ['Cookie' => $cookie]);
+bl_assert(str_contains($response['body'], 'Show buttons'), 'the Appearance tab offers Show buttons');
+bl_assert(str_contains($response['body'], 'Show Instagram post grid'), 'the Appearance tab offers Show Instagram post grid');
+$checkboxes = bl_xpath($response['body']);
+foreach (['show_buttons', 'show_post_grid'] as $name) {
+    $box = $checkboxes->query('//input[@type="checkbox"][@name="' . $name . '"]')->item(0);
+    bl_assert($box !== null && $box->hasAttribute('checked'), "the $name checkbox is ticked by default");
+}
+
+$response = bl_http('POST', '/wp-admin/admin.php?page=biolinks&tab=appearance', [
+    'bl_action' => 'save_appearance',
+    'bl_appearance_nonce' => wp_create_nonce('biolinks_save_appearance'),
+    'template' => 'light',
+], ['Cookie' => $cookie]);
+bl_assert_same(302, $response['code'], 'saving the appearance redirects');
+bl_assert_same('0', BioLinks_DB::get_config('show_buttons'), 'unticking Show buttons saves 0');
+bl_assert_same('0', BioLinks_DB::get_config('show_post_grid'), 'unticking Show Instagram post grid saves 0');
+
+bl_http('POST', '/wp-admin/admin.php?page=biolinks&tab=appearance', [
+    'bl_action' => 'save_appearance',
+    'bl_appearance_nonce' => wp_create_nonce('biolinks_save_appearance'),
+    'template' => 'dark',
+    'show_buttons' => '1',
+    'show_post_grid' => '1',
+], ['Cookie' => $cookie]);
+bl_assert_same('1', BioLinks_DB::get_config('show_buttons'), 'ticking Show buttons saves 1');
+bl_assert_same('1', BioLinks_DB::get_config('show_post_grid'), 'ticking Show Instagram post grid saves 1');
+
+bl_done();
