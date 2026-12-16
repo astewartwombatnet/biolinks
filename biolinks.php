@@ -28,12 +28,23 @@ define('BIOLINKS_URL', plugin_dir_url(__FILE__));
 require_once BIOLINKS_PATH . 'includes/icons.php';
 require_once BIOLINKS_PATH . 'includes/class-biolinks-db.php';
 require_once BIOLINKS_PATH . 'includes/class-biolinks-instagram.php';
+require_once BIOLINKS_PATH . 'includes/class-biolinks-sync.php';
 require_once BIOLINKS_PATH . 'includes/class-biolinks-admin.php';
 require_once BIOLINKS_PATH . 'includes/class-biolinks-dashboard.php';
 require_once BIOLINKS_PATH . 'includes/class-biolinks-front.php';
 
-register_activation_hook(__FILE__, [BioLinks_DB::class, 'activate']);
+function biolinks_activate(): void
+{
+    BioLinks_DB::activate();
+    if (BioLinks_DB::get_config('ig_token') !== '') {
+        BioLinks_Sync::schedule();
+    }
+}
+
+register_activation_hook(__FILE__, 'biolinks_activate');
+register_deactivation_hook(__FILE__, [BioLinks_Sync::class, 'unschedule']);
 add_action('init', [BioLinks_DB::class, 'maybe_upgrade'], 1);
+add_action(BioLinks_Sync::CRON_HOOK, [BioLinks_Sync::class, 'cron_tick']);
 
 if (is_admin()) {
     new BioLinks_Admin();

@@ -1,0 +1,429 @@
+<?php
+require __DIR__ . '/bootstrap.php';
+
+const BL_IG = 'https://graph.instagram.com/';
+const BL_CDN = 'https://scontent.example.test/';
+const BL_AUTH_MESSAGE = 'Instagram rejected the access token';
+
+function bl_json(array $body, int $code = 200): array
+{
+    return ['code' => $code, 'body' => (string) wp_json_encode($body)];
+}
+
+function bl_feed_item(string $id, string $timestamp, bool $with_image = true): array
+{
+    $item = [
+        'id' => $id,
+        'caption' => "Post $id",
+        'media_type' => 'IMAGE',
+        'permalink' => "https://www.instagram.com/p/$id/",
+        'timestamp' => $timestamp,
+    ];
+    if ($with_image) {
+        $item['media_url'] = BL_CDN . "$id.jpg";
+    }
+    return $item;
+}
+
+function bl_feed(int $count, array $without_image = []): array
+{
+    $items = [];
+    for ($n = 1; $n <= $count; $n++) {
+        $timestamp = gmdate('Y-m-d\TH:i:s+0000', strtotime('2026-12-01 00:00:00 UTC') - $n * DAY_IN_SECONDS);
+        $items[] = bl_feed_item("m$n", $timestamp, !in_array($n, $without_image, true));
+    }
+    return $items;
+}
+
+function bl_auth_error(): array
+{
+    return bl_json(['error' => [
+        'message' => 'Error validating access token',
+        'type' => 'OAuthException',
+        'code' => 190,
+    ]], 400);
+}
+
+function bl_routes(array $feed, array $extra = []): array
+{
+    return $extra + [
+        BL_IG . 'me?' => static fn(): array => bl_json(['id' => '178', 'username' => 'wombatnet']),
+        BL_IG . 'me/media?' => static fn(): array => bl_json(['data' => $feed]),
+        BL_CDN => bl_jpeg_response(),
+    ];
+}
+
+function bl_catch_throwable(callable $call): ?Throwable
+{
+    try {
+        $call();
+    } catch (Throwable $e) {
+        return $e;
+    }
+    return null;
+}
+
+function bl_row(string $ig_id): ?object
+{
+    foreach (BioLinks_DB::get_ig_media_list() as $row) {
+        if ($row->ig_id === $ig_id) {
+            return $row;
+        }
+    }
+    return null;
+}
+
+function bl_imported_count(): int
+{
+    $rows = array_filter(BioLinks_DB::get_ig_media_list(), static fn(object $row): bool => (int) $row->attachment_id > 0);
+    return count($rows);
+}
+
+function bl_snapshot(): array
+{
+    return [
+        'rows' => array_map(
+            static fn(object $row): array => [$row->ig_id, (string) $row->on_instagram, (string) $row->attachment_id, $row->synced_at, (string) $row->link_id],
+            BioLinks_DB::get_ig_media_list()
+        ),
+        'public' => array_map(static fn(object $post): array => (array) $post, BioLinks_DB::get_public_posts()),
+        'last_sync' => BioLinks_DB::get_config('ig_last_sync'),
+    ];
+}
+
+function bl_attachment_count(): int
+{
+    return count(get_posts(['post_type' => 'attachment', 'post_status' => 'any', 'fields' => 'ids', 'numberposts' => -1]));
+}
+
+function bl_public_link_ids(): array
+{
+    return array_map(static fn(object $post): int => (int) $post->link_id, BioLinks_DB::get_public_posts());
+}
+
+function bl_media_requests(): array
+{
+    return array_values(array_filter(
+        array_column($GLOBALS['bl_requests'], 'url'),
+        static fn(string $url): bool => str_starts_with($url, BL_IG)
+    ));
+}
+
+$ig_keys = ['ig_token', 'ig_username', 'ig_token_expires', 'ig_token_saved_at', 'ig_last_sync', 'ig_last_error'];
+
+bl_assert_same('biolinks_ig_sync', BioLinks_Sync::CRON_HOOK, 'cron hook name');
+bl_assert_same(50, BioLinks_Sync::MEDIA_LIMIT, 'media limit');
+bl_assert_same(20, BioLinks_Sync::IMPORT_BATCH, 'import batch');
+bl_assert_same(30 * DAY_IN_SECONDS, BioLinks_Sync::REFRESH_WINDOW, 'refresh window');
+bl_assert_same(DAY_IN_SECONDS, BioLinks_Sync::REFRESH_MIN_AGE, 'refresh minimum age');
+bl_assert_same(7 * DAY_IN_SECONDS, BioLinks_Sync::WARN_WINDOW, 'warning window');
+bl_assert(
+    has_action(BioLinks_Sync::CRON_HOOK, [BioLinks_Sync::class, 'cron_tick']) !== false,
+    'the cron hook runs cron_tick'
+);
+
+$feed = bl_feed(25, [4, 9]);
+$with_image = 23;
+
+bl_reset();
+bl_stub_http(bl_routes($feed));
+$sync = new BioLinks_Sync();
+$profile = $sync->connect("  tok \n");
+bl_assert_same(['id' => '178', 'username' => 'wombatnet'], $profile, 'connect returns the profile');
+bl_assert_same('tok', BioLinks_DB::get_config('ig_token'), 'connect trims the token');
+bl_assert(
+    str_ends_with(bl_media_requests()[0] ?? '', 'access_token=tok'),
+    'connect sends the trimmed token: ' . (bl_media_requests()[0] ?? '')
+);
+bl_assert_same('wombatnet', BioLinks_DB::get_config('ig_username'), 'connect stores the username');
+bl_assert(abs((int) BioLinks_DB::get_config('ig_token_saved_at') - time()) <= 5, 'connect stamps ig_token_saved_at');
+bl_assert(
+    abs((int) BioLinks_DB::get_config('ig_token_expires') - (time() + 60 * DAY_IN_SECONDS)) <= 5,
+    'connect sets the expiry 60 days out'
+);
+bl_assert_same('', BioLinks_DB::get_config('ig_last_error'), 'connect clears ig_last_error');
+bl_assert(abs((int) BioLinks_DB::get_config('ig_last_sync') - time()) <= 30, 'the first sync stamps ig_last_sync');
+$next = wp_next_scheduled(BioLinks_Sync::CRON_HOOK);
+bl_assert($next !== false, 'connect schedules the sync');
+bl_assert(abs((int) $next - (time() + HOUR_IN_SECONDS)) <= 30, 'the first scheduled sync is an hour out');
+bl_assert_same('twicedaily', wp_get_schedule(BioLinks_Sync::CRON_HOOK), 'the sync runs twice daily');
+bl_assert_same(25, count(BioLinks_DB::get_ig_media_list()), 'the first sync adds the stubbed posts');
+bl_assert_same(min(20, $with_image), bl_imported_count(), 'the first sync imports at most 20 images');
+bl_assert_same(false, BioLinks_Sync::token_needs_attention(), 'a fresh connection needs no attention');
+
+$result = $sync->run();
+bl_assert_same(
+    ['fetched' => 25, 'added' => 0, 'missing' => 0, 'imported' => $with_image - 20],
+    $result,
+    'a second run adds nothing and imports the rest'
+);
+bl_assert_same(25, count(BioLinks_DB::get_ig_media_list()), 'a second run keeps one row per post');
+foreach (BioLinks_DB::get_ig_media_list() as $row) {
+    if ($row->image_url === '') {
+        bl_assert_same('0', (string) $row->attachment_id, "$row->ig_id without an image url has no attachment");
+        continue;
+    }
+    $attachment = get_post((int) $row->attachment_id);
+    bl_assert(
+        $attachment !== null && $attachment->post_type === 'attachment',
+        "$row->ig_id has an attachment"
+    );
+    bl_assert_same(
+        $row->ig_id,
+        get_post_meta((int) $row->attachment_id, '_biolinks_ig_id', true),
+        "$row->ig_id attachment carries _biolinks_ig_id"
+    );
+    bl_assert(
+        file_exists((string) get_attached_file((int) $row->attachment_id)),
+        "$row->ig_id image file is in the uploads folder"
+    );
+}
+
+bl_reset();
+BioLinks_DB::set_config('ig_token', 'tok');
+bl_stub_http(bl_routes($feed));
+$result = (new BioLinks_Sync())->run();
+bl_assert_same(['fetched' => 25, 'added' => 25, 'missing' => 0, 'imported' => 20], $result, 'run counts a first sync');
+
+bl_reset();
+BioLinks_DB::set_config('ig_last_error', 'old error');
+bl_stub_http(bl_routes($feed, [BL_IG . 'me?' => static fn(): array => bl_auth_error()]));
+$e = bl_catch_throwable(static fn() => (new BioLinks_Sync())->connect('bad'));
+bl_assert($e instanceof BioLinks_Instagram_Exception, 'connect with a bad token throws');
+bl_assert_same('', BioLinks_DB::get_config('ig_token'), 'a bad token is not stored');
+bl_assert_same('', BioLinks_DB::get_config('ig_username'), 'a bad token stores no username');
+bl_assert_same('', BioLinks_DB::get_config('ig_token_expires'), 'a bad token stores no expiry');
+bl_assert(
+    str_contains(BioLinks_DB::get_config('ig_last_error'), 'Error validating access token'),
+    "ig_last_error carries Instagram's reason: " . BioLinks_DB::get_config('ig_last_error')
+);
+bl_assert_same(false, wp_next_scheduled(BioLinks_Sync::CRON_HOOK), 'a bad token schedules nothing');
+bl_assert_same([BL_IG . 'me?fields=id,username&access_token=bad'], bl_media_requests(), 'a bad token stops after the profile request');
+bl_assert_same(0, count(BioLinks_DB::get_ig_media_list()), 'a bad token syncs nothing');
+
+bl_reset();
+bl_stub_http(bl_routes($feed, [BL_IG . 'me/media?' => static fn(): array => bl_json(['error' => ['message' => 'Application request limit reached', 'code' => 4]], 403)]));
+$e = bl_catch_throwable(static fn() => (new BioLinks_Sync())->connect('tok'));
+bl_assert_same(null, $e, 'connect does not throw when only the first sync fails');
+bl_assert_same('tok', BioLinks_DB::get_config('ig_token'), 'the connection stays stored when the first sync fails');
+bl_assert_same('Application request limit reached', BioLinks_DB::get_config('ig_last_error'), 'the first sync error stays in ig_last_error');
+bl_assert(wp_next_scheduled(BioLinks_Sync::CRON_HOOK) !== false, 'the sync is scheduled when the first sync fails');
+
+bl_reset();
+bl_stub_http([]);
+$e = bl_catch_throwable(static fn() => (new BioLinks_Sync())->run());
+bl_assert($e instanceof BioLinks_Instagram_Exception, 'run without a token throws');
+bl_assert_same('Instagram is not connected. Paste an access token in the Instagram tab.', $e?->getMessage(), 'run without a token says so');
+bl_assert_same([], bl_media_requests(), 'run without a token makes no request');
+
+bl_reset();
+$small_feed = [
+    bl_feed_item('a', '2026-12-03T00:00:00+0000'),
+    bl_feed_item('b', '2026-12-02T00:00:00+0000'),
+    bl_feed_item('c', '2026-12-01T00:00:00+0000'),
+];
+bl_stub_http(bl_routes($small_feed));
+$sync = new BioLinks_Sync();
+$sync->connect('tok');
+$linked_id = (int) bl_row('b')->id;
+$link_id = BioLinks_DB::attach_link_to_ig_media($linked_id, 'https://wombatnet.co.nz/plans', 'Plans');
+bl_assert_same([$link_id], bl_public_link_ids(), 'the linked, imported post is public');
+$before = bl_snapshot();
+bl_stub_http(bl_routes($small_feed, [BL_IG . 'me/media?' => static fn(): array => bl_auth_error()]));
+$e = bl_catch_throwable(static fn() => $sync->run());
+bl_assert($e instanceof BioLinks_Instagram_Exception, 'run throws when the token is revoked');
+bl_assert_same(190, $e?->getCode(), 'the revoked token error keeps code 190');
+bl_assert_same($before, bl_snapshot(), 'a revoked token changes no row, flag, public post or last sync');
+bl_assert(
+    str_starts_with(BioLinks_DB::get_config('ig_last_error'), BL_AUTH_MESSAGE),
+    'ig_last_error says the token was rejected: ' . BioLinks_DB::get_config('ig_last_error')
+);
+bl_assert_same(
+    'Instagram rejected the access token. Generate a new token in the Meta App Dashboard and paste it in the Instagram tab.',
+    BioLinks_DB::get_config('ig_last_error'),
+    'the rejected token message tells staff what to do'
+);
+bl_assert_same(true, BioLinks_Sync::token_needs_attention(), 'a rejected token needs attention');
+$e = bl_catch_throwable(static fn() => BioLinks_Sync::cron_tick());
+bl_assert_same(null, $e, 'cron_tick does not throw on a revoked token');
+bl_assert_same($before, bl_snapshot(), 'cron_tick with a revoked token changes nothing');
+bl_assert_same('tok', BioLinks_DB::get_config('ig_token'), 'a revoked token is kept so staff see the problem');
+
+bl_stub_http(bl_routes($small_feed, [BL_IG . 'me/media?' => static fn(): WP_Error => new WP_Error('http_request_failed', 'timed out')]));
+$e = bl_catch_throwable(static fn() => $sync->run());
+bl_assert($e instanceof BioLinks_Instagram_Exception, 'run throws when Instagram is unreachable');
+bl_assert_same($before, bl_snapshot(), 'an unreachable Instagram changes no row');
+bl_assert_same('Could not reach Instagram: timed out', BioLinks_DB::get_config('ig_last_error'), 'ig_last_error says Instagram could not be reached');
+bl_assert_same(null, bl_catch_throwable(static fn() => BioLinks_Sync::cron_tick()), 'cron_tick does not throw when Instagram is unreachable');
+
+bl_stub_http(bl_routes($small_feed));
+$sync->run();
+bl_assert_same('', BioLinks_DB::get_config('ig_last_error'), 'a successful run clears ig_last_error');
+bl_assert_same(false, BioLinks_Sync::token_needs_attention(), 'a recovered connection needs no attention');
+BioLinks_DB::set_config('ig_token_expires', (string) (time() + 6 * DAY_IN_SECONDS));
+bl_assert_same(true, BioLinks_Sync::token_needs_attention(), 'a token expiring within 7 days needs attention');
+BioLinks_DB::set_config('ig_token_expires', (string) (time() + 8 * DAY_IN_SECONDS));
+bl_assert_same(false, BioLinks_Sync::token_needs_attention(), 'a token expiring in 8 days needs no attention');
+BioLinks_DB::set_config('ig_token', '');
+BioLinks_DB::set_config('ig_last_error', 'stale');
+bl_assert_same(false, BioLinks_Sync::token_needs_attention(), 'no token needs no attention');
+
+bl_reset();
+BioLinks_DB::set_config('ig_token', 'tok');
+BioLinks_DB::upsert_ig_media([
+    'ig_id' => 'old', 'caption' => 'Old', 'media_type' => 'IMAGE', 'image_url' => BL_CDN . 'old.jpg',
+    'permalink' => 'https://www.instagram.com/p/old/', 'posted_at' => '2025-01-01 00:00:00',
+]);
+BioLinks_DB::upsert_ig_media([
+    'ig_id' => 'gone', 'caption' => 'Gone', 'media_type' => 'IMAGE', 'image_url' => BL_CDN . 'gone.jpg',
+    'permalink' => 'https://www.instagram.com/p/gone/', 'posted_at' => '2026-07-01 00:00:00',
+]);
+$old_link = BioLinks_DB::attach_link_to_ig_media((int) bl_row('old')->id, 'https://wombatnet.co.nz/old', '');
+$gone_link = BioLinks_DB::attach_link_to_ig_media((int) bl_row('gone')->id, 'https://wombatnet.co.nz/gone', '');
+bl_stub_http(bl_routes([
+    bl_feed_item('n1', '2026-12-01T00:00:00+0000'),
+    bl_feed_item('n2', '2026-06-01T00:00:00+0000'),
+]));
+$result = (new BioLinks_Sync())->run();
+bl_assert_same(['fetched' => 2, 'added' => 2, 'missing' => 1, 'imported' => 4], $result, 'run reports the missing post');
+bl_assert_same('1', (string) bl_row('old')->on_instagram, 'a linked post older than the feed stays on Instagram');
+bl_assert_same('0', (string) bl_row('gone')->on_instagram, 'a post absent from the feed range is flagged');
+$public = bl_public_link_ids();
+bl_assert(in_array($gone_link, $public, true), 'a linked post gone from Instagram stays public');
+bl_assert(in_array($old_link, $public, true), 'an older linked post stays public');
+
+bl_stub_http(bl_routes([]));
+$result = (new BioLinks_Sync())->run();
+bl_assert_same(['fetched' => 0, 'added' => 0, 'missing' => 0, 'imported' => 0], $result, 'an empty feed changes nothing');
+bl_assert_same('1', (string) bl_row('n1')->on_instagram, 'an empty feed flags no post as missing');
+
+bl_reset();
+bl_stub_http(bl_routes($small_feed));
+$sync = new BioLinks_Sync();
+$sync->connect('tok');
+$row = bl_row('a');
+$link_id = BioLinks_DB::attach_link_to_ig_media((int) $row->id, 'https://wombatnet.co.nz/plans', 'Plans');
+wp_delete_attachment((int) $row->attachment_id, true);
+bl_assert_same([], bl_public_link_ids(), 'a deleted image hides the post');
+$result = $sync->run();
+bl_assert_same(1, $result['imported'], 'run re-imports the deleted image');
+$row = bl_row('a');
+bl_assert_same([$link_id], bl_public_link_ids(), 'the re-imported post is public again');
+bl_assert_same('a', get_post_meta((int) $row->attachment_id, '_biolinks_ig_id', true), 'the new attachment carries _biolinks_ig_id');
+
+bl_reset();
+BioLinks_DB::upsert_ig_media([
+    'ig_id' => 'missing', 'caption' => '', 'media_type' => 'IMAGE', 'image_url' => BL_CDN . 'missing.jpg',
+    'permalink' => 'https://www.instagram.com/p/missing/', 'posted_at' => '2026-12-01 00:00:00',
+]);
+BioLinks_DB::upsert_ig_media([
+    'ig_id' => 'notimage', 'caption' => '', 'media_type' => 'IMAGE', 'image_url' => BL_CDN . 'notimage.jpg',
+    'permalink' => 'https://www.instagram.com/p/notimage/', 'posted_at' => '2026-12-01 00:00:00',
+]);
+$GLOBALS['bl_tmp_files'] = [];
+bl_stub_http([
+    BL_CDN . 'missing.jpg' => static fn(): array => ['code' => 404, 'body' => 'Not found'],
+    BL_CDN . 'notimage.jpg' => static function (string $url, array $args): array {
+        $GLOBALS['bl_tmp_files'][] = $args['filename'];
+        file_put_contents($args['filename'], 'this is not an image');
+        return ['code' => 200, 'body' => ''];
+    },
+]);
+$sync = new BioLinks_Sync();
+$attachments_before = bl_attachment_count();
+bl_assert_same(0, $sync->import_image(bl_row('missing')), 'a 404 image import returns 0');
+bl_assert_same('0', (string) bl_row('missing')->attachment_id, 'a 404 image import leaves attachment_id at 0');
+bl_assert_same(30, $GLOBALS['bl_requests'][0]['args']['timeout'] ?? null, 'image downloads time out after 30 seconds');
+bl_assert_same(0, $sync->import_image(bl_row('notimage')), 'a file that is not an image returns 0');
+bl_assert_same('0', (string) bl_row('notimage')->attachment_id, 'a rejected file leaves attachment_id at 0');
+bl_assert(
+    ($GLOBALS['bl_tmp_files'][0] ?? '') !== '' && !file_exists($GLOBALS['bl_tmp_files'][0]),
+    'a rejected file does not leave its temp file behind'
+);
+bl_assert_same($attachments_before, bl_attachment_count(), 'failed imports create no attachment');
+
+$refresh = [
+    BL_IG . 'refresh_access_token?' => static fn(): array => bl_json([
+        'access_token' => 'new',
+        'token_type' => 'bearer',
+        'expires_in' => 5184000,
+    ]),
+];
+
+bl_reset();
+bl_stub_http($refresh);
+bl_assert_same(false, (new BioLinks_Sync())->maybe_refresh_token(), 'no refresh without a token');
+bl_assert_same([], bl_media_requests(), 'no refresh request without a token');
+
+BioLinks_DB::set_config('ig_token', 'tok');
+BioLinks_DB::set_config('ig_token_saved_at', (string) time());
+BioLinks_DB::set_config('ig_token_expires', (string) (time() + 10 * DAY_IN_SECONDS));
+bl_stub_http($refresh);
+bl_assert_same(false, (new BioLinks_Sync())->maybe_refresh_token(), 'a token saved just now is not refreshed');
+bl_assert_same([], bl_media_requests(), 'a token saved just now makes no request');
+
+BioLinks_DB::set_config('ig_token_saved_at', (string) (time() - 2 * DAY_IN_SECONDS));
+BioLinks_DB::set_config('ig_token_expires', (string) (time() + 50 * DAY_IN_SECONDS));
+bl_stub_http($refresh);
+bl_assert_same(false, (new BioLinks_Sync())->maybe_refresh_token(), 'a token expiring in 50 days is not refreshed');
+bl_assert_same([], bl_media_requests(), 'a token expiring in 50 days makes no request');
+
+BioLinks_DB::set_config('ig_token_expires', (string) (time() + 10 * DAY_IN_SECONDS));
+bl_stub_http($refresh);
+bl_assert_same(true, (new BioLinks_Sync())->maybe_refresh_token(), 'an old token expiring in 10 days is refreshed');
+bl_assert_same(
+    [BL_IG . 'refresh_access_token?grant_type=ig_refresh_token&access_token=tok'],
+    bl_media_requests(),
+    'the refresh calls /refresh_access_token with the stored token'
+);
+bl_assert_same('new', BioLinks_DB::get_config('ig_token'), 'the refreshed token is stored');
+bl_assert(abs((int) BioLinks_DB::get_config('ig_token_expires') - (time() + 5184000)) <= 5, 'the refreshed expiry is stored');
+bl_assert(abs((int) BioLinks_DB::get_config('ig_token_saved_at') - time()) <= 5, 'the refresh stamps ig_token_saved_at');
+
+BioLinks_DB::set_config('ig_token_saved_at', (string) (time() - 2 * DAY_IN_SECONDS));
+BioLinks_DB::set_config('ig_token_expires', (string) (time() + 10 * DAY_IN_SECONDS));
+bl_stub_http([BL_IG => static fn(): array => bl_auth_error()]);
+bl_assert_same(false, (new BioLinks_Sync())->maybe_refresh_token(), 'a failed refresh returns false');
+bl_assert_same('new', BioLinks_DB::get_config('ig_token'), 'a failed refresh keeps the token');
+bl_assert(
+    str_starts_with(BioLinks_DB::get_config('ig_last_error'), BL_AUTH_MESSAGE),
+    'a failed refresh records the error: ' . BioLinks_DB::get_config('ig_last_error')
+);
+
+bl_reset();
+BioLinks_DB::set_config('ig_token', 'tok');
+BioLinks_DB::set_config('ig_token_saved_at', (string) (time() - 2 * DAY_IN_SECONDS));
+BioLinks_DB::set_config('ig_token_expires', (string) (time() + 10 * DAY_IN_SECONDS));
+bl_stub_http(bl_routes($small_feed, $refresh));
+BioLinks_Sync::cron_tick();
+$urls = bl_media_requests();
+bl_assert(str_starts_with($urls[0] ?? '', BL_IG . 'refresh_access_token?'), 'cron_tick refreshes first');
+bl_assert(str_ends_with($urls[1] ?? '', 'access_token=new'), 'cron_tick syncs with the refreshed token: ' . ($urls[1] ?? ''));
+bl_assert_same(3, count(BioLinks_DB::get_ig_media_list()), 'cron_tick syncs the posts');
+
+bl_reset();
+bl_stub_http(bl_routes($small_feed));
+$sync = new BioLinks_Sync();
+$sync->connect('tok');
+$attachment_id = (int) bl_row('a')->attachment_id;
+$sync->disconnect();
+foreach ($ig_keys as $key) {
+    bl_assert_same('', BioLinks_DB::get_config($key), "disconnect clears $key");
+}
+bl_assert_same(false, wp_next_scheduled(BioLinks_Sync::CRON_HOOK), 'disconnect clears the schedule');
+bl_assert_same(3, count(BioLinks_DB::get_ig_media_list()), 'disconnect keeps the posts');
+bl_assert(get_post($attachment_id) !== null, 'disconnect keeps the images');
+
+bl_reset();
+$plugin = plugin_basename(BIOLINKS_PATH . 'biolinks.php');
+bl_assert_same('biolinks/biolinks.php', $plugin, 'plugin basename');
+do_action("activate_$plugin");
+bl_assert_same(false, wp_next_scheduled(BioLinks_Sync::CRON_HOOK), 'activation without a token schedules nothing');
+BioLinks_DB::set_config('ig_token', 'tok');
+do_action("activate_$plugin");
+bl_assert(wp_next_scheduled(BioLinks_Sync::CRON_HOOK) !== false, 'activation with a token schedules the sync');
+do_action("deactivate_$plugin");
+bl_assert_same(false, wp_next_scheduled(BioLinks_Sync::CRON_HOOK), 'deactivation clears the schedule');
+
+bl_reset();
+bl_done();
