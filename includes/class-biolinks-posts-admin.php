@@ -8,6 +8,8 @@ if (!defined('ABSPATH')) {
 class BioLinks_Posts_Admin
 {
     private const FAILURE_NOTICES = ['connect_failed', 'sync_failed'];
+    private const MAX_URL_LENGTH = 500;
+    private const FLASH_ERROR = 'biolinks_ig_connect_error_';
 
     private BioLinks_Sync $sync;
 
@@ -18,13 +20,14 @@ class BioLinks_Posts_Admin
         add_action('admin_notices', [$this, 'render_health_notice']);
     }
 
-    public function process_action(string $action, array $post): string
+    public function process_action(string $action, #[\SensitiveParameter] array $post): string
     {
         switch ($action) {
             case 'ig_connect':
                 try {
                     $this->sync->connect(sanitize_text_field((string) ($post['ig_token'] ?? '')));
-                } catch (BioLinks_Instagram_Exception) {
+                } catch (Throwable $e) {
+                    set_transient(self::FLASH_ERROR . get_current_user_id(), BioLinks_Sync::describe($e), 5 * MINUTE_IN_SECONDS);
                     return 'connect_failed';
                 }
                 return 'connected';
@@ -35,8 +38,8 @@ class BioLinks_Posts_Admin
 
             case 'ig_sync':
                 try {
-                    $this->sync->run();
-                } catch (BioLinks_Instagram_Exception) {
+                    $this->sync->sync_now();
+                } catch (Throwable) {
                     return 'sync_failed';
                 }
                 return 'synced';
@@ -59,20 +62,28 @@ class BioLinks_Posts_Admin
         if ($url === '') {
             return 'invalid_url';
         }
+        if (mb_strlen($url) > self::MAX_URL_LENGTH) {
+            return 'url_too_long';
+        }
         $label = mb_substr(sanitize_text_field((string) ($post['label'] ?? '')), 0, 80);
 
-        if (BioLinks_DB::attach_link_to_ig_media($media_id, $url, $label) === 0) {
+        if (BioLinks_DB::get_ig_media($media_id) === null) {
             return '';
+        }
+        if (BioLinks_DB::attach_link_to_ig_media($media_id, $url, $label) === 0) {
+            return 'save_failed';
         }
 
         $media = BioLinks_DB::get_ig_media($media_id);
-        if ($this->has_image($media)) {
-            return 'link_saved';
+        if (!$this->has_image($media)) {
+            if ((string) $media->image_url === '') {
+                return 'no_image';
+            }
+            if ($this->sync->import_image($media) === 0) {
+                return 'image_pending';
+            }
         }
-        if ((string) $media->image_url !== '' && $this->sync->import_image($media) > 0) {
-            return 'link_saved';
-        }
-        return 'image_pending';
+        return BioLinks_DB::get_config('show_post_grid') === '0' ? 'link_saved_grid_off' : 'link_saved';
     }
 
     private function has_image(object $media): bool
@@ -101,8 +112,12 @@ class BioLinks_Posts_Admin
         $code = $this->process_action($action, $post);
 
         $url = 'admin.php?page=biolinks&tab=instagram&ig_notice=' . rawurlencode($code);
-        if ($code === 'invalid_url') {
-            $url .= '&ig_edit=' . absint($post['media_id'] ?? 0);
+        if (in_array($code, ['invalid_url', 'url_too_long', 'save_failed'], true)) {
+            $url = add_query_arg([
+                'ig_edit' => absint($post['media_id'] ?? 0),
+                'ig_url' => rawurlencode(mb_substr(trim(wp_strip_all_tags((string) ($post['link_url'] ?? ''))), 0, 2000)),
+                'ig_label' => rawurlencode(mb_substr(sanitize_text_field((string) ($post['label'] ?? '')), 0, 80)),
+            ], $url);
         }
         wp_safe_redirect(admin_url($url));
         exit;
@@ -110,7 +125,7 @@ class BioLinks_Posts_Admin
 
     public function render_health_notice(): void
     {
-        if (!current_user_can('manage_options') || !BioLinks_Sync::token_needs_attention()) {
+        if (!current_user_can('manage_options')) {
             return;
         }
         $page = isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
@@ -118,13 +133,27 @@ class BioLinks_Posts_Admin
         if ($page === 'biolinks' && $tab === 'instagram') {
             return;
         }
+
+        $messages = [];
+        if (BioLinks_Sync::token_needs_attention()) {
+            $messages[] = $this->attention_message();
+        }
+        $hidden = $this->hidden_posts_message();
+        if ($hidden !== '') {
+            $messages[] = $hidden;
+        }
+        if ($messages === []) {
+            return;
+        }
         ?>
         <div class="notice notice-warning">
-            <p>
-                <strong><?php esc_html_e('BioLinks Instagram:', 'biolinks'); ?></strong>
-                <?php echo esc_html($this->attention_message()); ?>
-                <a href="<?php echo esc_url(admin_url('admin.php?page=biolinks&tab=instagram')); ?>"><?php esc_html_e('Open the Instagram tab', 'biolinks'); ?></a>
-            </p>
+            <?php foreach ($messages as $message): ?>
+                <p>
+                    <strong><?php esc_html_e('BioLinks Instagram:', 'biolinks'); ?></strong>
+                    <?php echo esc_html($message); ?>
+                    <a href="<?php echo esc_url(admin_url('admin.php?page=biolinks&tab=instagram')); ?>"><?php esc_html_e('Open the Instagram tab', 'biolinks'); ?></a>
+                </p>
+            <?php endforeach; ?>
         </div>
         <?php
     }
@@ -135,10 +164,35 @@ class BioLinks_Posts_Admin
         if ($error !== '') {
             return $error;
         }
+        if (BioLinks_Sync::expires_soon()) {
+            return sprintf(
+                /* translators: %s: date the Instagram access token expires */
+                __('The Instagram access token expires on %s. Press Sync now in the Instagram tab to renew it, or paste a new token under "Replace access token".', 'biolinks'),
+                $this->format_date((int) BioLinks_DB::get_config('ig_token_expires'))
+            );
+        }
         return sprintf(
-            /* translators: %s: date the Instagram access token expires */
-            __('The Instagram connection expires on %s.', 'biolinks'),
-            $this->format_date((int) BioLinks_DB::get_config('ig_token_expires'))
+            /* translators: %s: time since the last successful sync, for example "3 days" */
+            __('Instagram posts have not synced for %s. Press Sync now in the Instagram tab.', 'biolinks'),
+            human_time_diff((int) BioLinks_DB::get_config('ig_last_sync'))
+        );
+    }
+
+    private function hidden_posts_message(): string
+    {
+        $hidden = BioLinks_DB::count_hidden_linked_posts();
+        if ($hidden === 0) {
+            return '';
+        }
+        return sprintf(
+            /* translators: %s: number of linked Instagram posts missing from the public page */
+            _n(
+                '%s linked post is not on your page because its image is missing from the media library. Sync now tries to copy it again.',
+                '%s linked posts are not on your page because their images are missing from the media library. Sync now tries to copy them again.',
+                $hidden,
+                'biolinks'
+            ),
+            number_format_i18n($hidden)
         );
     }
 
@@ -152,6 +206,10 @@ class BioLinks_Posts_Admin
         $notice = isset($_GET['ig_notice']) ? sanitize_key(wp_unslash($_GET['ig_notice'])) : '';
         $edit_id = isset($_GET['ig_edit']) ? absint(wp_unslash($_GET['ig_edit'])) : 0;
         $editing = $edit_id > 0 ? BioLinks_DB::get_ig_media($edit_id) : null;
+        if ($editing !== null && isset($_GET['ig_url'])) {
+            $editing->link_url = trim(wp_strip_all_tags(wp_unslash($_GET['ig_url'])));
+            $editing->label = sanitize_text_field(wp_unslash($_GET['ig_label'] ?? ''));
+        }
 
         $this->render_notice($notice);
 
@@ -159,6 +217,13 @@ class BioLinks_Posts_Admin
             $this->render_setup();
         } else {
             $this->render_status(!in_array($notice, self::FAILURE_NOTICES, true));
+        }
+
+        $hidden = $this->hidden_posts_message();
+        if ($hidden !== '') {
+            ?>
+            <div class="notice notice-warning inline"><p><?php echo esc_html($hidden); ?></p></div>
+            <?php
         }
 
         if ($editing !== null) {
@@ -175,13 +240,22 @@ class BioLinks_Posts_Admin
             'disconnected' => ['success', __('Instagram is disconnected. Stored posts and their links are kept.', 'biolinks')],
             'synced' => ['success', __('Sync finished.', 'biolinks')],
             'link_saved' => ['success', __('Link saved. The post now shows on your page.', 'biolinks')],
+            'link_saved_grid_off' => ['warning', __('Link saved. The Instagram post grid is turned off under Layout in the Appearance tab, so the post does not show on your page yet.', 'biolinks')],
             'image_pending' => ['warning', __('Link saved. The post image is not in the media library yet, so the post stays off your page until a sync imports it.', 'biolinks')],
+            'no_image' => ['warning', __('Link saved, but Instagram sent no image for this post, so it cannot show on your page. It will appear if a later sync receives one.', 'biolinks')],
             'invalid_url' => ['error', __('Enter a full web address starting with http:// or https://.', 'biolinks')],
+            'url_too_long' => ['error', __('That web address is too long. Use one under 500 characters.', 'biolinks')],
+            'save_failed' => ['error', __('The link could not be saved. Try again.', 'biolinks')],
             'link_removed' => ['success', __('Link removed. The post no longer shows on your page.', 'biolinks')],
         ];
 
         if (in_array($code, self::FAILURE_NOTICES, true)) {
             $error = BioLinks_DB::get_config('ig_last_error');
+            if ($code === 'connect_failed') {
+                $key = self::FLASH_ERROR . get_current_user_id();
+                $error = (string) get_transient($key);
+                delete_transient($key);
+            }
             $type = 'error';
             $message = $error !== '' ? $error : __('Instagram could not be reached. Try again in a few minutes.', 'biolinks');
         } elseif (isset($messages[$code])) {
@@ -258,6 +332,16 @@ class BioLinks_Posts_Admin
                     <button type="submit" class="button" onclick="return confirm('<?php echo esc_js(__('Disconnect Instagram? Stored posts and their links are kept.', 'biolinks')); ?>');"><?php esc_html_e('Disconnect', 'biolinks'); ?></button>
                 </form>
             </div>
+            <form method="post" class="bl-ig-replace">
+                <?php wp_nonce_field('biolinks_ig', 'bl_ig_nonce'); ?>
+                <input type="hidden" name="bl_action" value="ig_connect">
+                <p>
+                    <label for="bl-ig-token"><?php esc_html_e('Replace access token', 'biolinks'); ?></label><br>
+                    <input type="password" id="bl-ig-token" name="ig_token" class="regular-text" autocomplete="off" spellcheck="false" required>
+                    <button type="submit" class="button"><?php esc_html_e('Replace token', 'biolinks'); ?></button>
+                </p>
+                <p class="description"><?php esc_html_e('If Instagram rejects the current token or it is about to expire, generate a new one in the Meta App Dashboard and paste it here. Posts and links are kept.', 'biolinks'); ?></p>
+            </form>
         </div>
         <?php
     }
@@ -289,8 +373,9 @@ class BioLinks_Posts_Admin
                     </p>
                     <p>
                         <label for="bl-ig-label"><?php esc_html_e('Label (optional)', 'biolinks'); ?></label><br>
-                        <input type="text" id="bl-ig-label" name="label" class="regular-text" maxlength="80" value="<?php echo esc_attr((string) $media->label); ?>" placeholder="<?php esc_attr_e('Check coverage', 'biolinks'); ?>">
+                        <input type="text" id="bl-ig-label" name="label" class="regular-text" maxlength="80" value="<?php echo esc_attr((string) $media->label); ?>" placeholder="<?php esc_attr_e('Check coverage', 'biolinks'); ?>" aria-describedby="bl-ig-label-hint">
                     </p>
+                    <p class="description" id="bl-ig-label-hint"><?php esc_html_e('Keep it short: about 15 characters fit on a tile on a phone.', 'biolinks'); ?></p>
                     <button type="submit" class="button button-primary"><?php esc_html_e('Save link', 'biolinks'); ?></button>
                     <a href="<?php echo esc_url(admin_url('admin.php?page=biolinks&tab=instagram')); ?>" class="button"><?php esc_html_e('Cancel', 'biolinks'); ?></a>
                 </form>
@@ -299,7 +384,7 @@ class BioLinks_Posts_Admin
                         <?php wp_nonce_field('biolinks_ig', 'bl_ig_nonce'); ?>
                         <input type="hidden" name="bl_action" value="ig_remove_link">
                         <input type="hidden" name="media_id" value="<?php echo (int) $media->id; ?>">
-                        <button type="submit" class="button button-link-delete" onclick="return confirm('<?php echo esc_js(__('Remove this link? The post leaves your page.', 'biolinks')); ?>');"><?php esc_html_e('Remove link', 'biolinks'); ?></button>
+                        <button type="submit" class="button button-link-delete" onclick="return confirm('<?php echo esc_js(__('Remove this link? The post leaves your page and its click history is deleted.', 'biolinks')); ?>');"><?php esc_html_e('Remove link', 'biolinks'); ?></button>
                     </form>
                 <?php endif; ?>
             </div>
@@ -327,6 +412,9 @@ class BioLinks_Posts_Admin
                                         /* translators: %s: number of clicks on the post link */
                                         echo esc_html(sprintf(_n('Linked, %s click', 'Linked, %s clicks', $clicks, 'biolinks'), number_format_i18n($clicks)));
                                     ?></span>
+                                    <?php if (!$this->has_image($media)): ?>
+                                        <span class="bl-badge bl-badge-hidden"><?php esc_html_e('Not on your page: image missing', 'biolinks'); ?></span>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                                 <?php if ((int) $media->on_instagram === 0): ?>
                                     <span class="bl-badge bl-badge-ended"><?php esc_html_e('Not on Instagram any more', 'biolinks'); ?></span>
@@ -343,9 +431,6 @@ class BioLinks_Posts_Admin
     private function render_image(object $media): void
     {
         $src = (int) $media->attachment_id > 0 ? wp_get_attachment_image_url((int) $media->attachment_id, 'medium') : false;
-        if (!$src && (string) $media->image_url !== '') {
-            $src = (string) $media->image_url;
-        }
         if (!$src) {
             echo '<span class="bl-ig-placeholder"></span>';
             return;

@@ -131,8 +131,9 @@ bl_stub_http($media_routes);
 bl_assert_same(20, count($api->fetch_media('tok', 20)), 'a limit below one page returns that many');
 bl_assert_same(1, count($GLOBALS['bl_requests']), 'a limit below one page makes 1 request');
 
-foreach (['https://evil.example/me/media?after=x', 'https://graph.instagram.com.evil.example/me/media', 'http://graph.instagram.com/me/media?after=x'] as $next) {
+foreach (['https://evil.example/me/media?after=x', 'https://graph.instagram.com.evil.example/me/media', 'http://graph.instagram.com/me/media?after=x', 'https://graph.instagram.com:8443/me/media?after=x'] as $next) {
     bl_stub_http([
+        'https://graph.instagram.com:8443/' => static fn(): array => bl_json(bl_media_page(100, 25, null)),
         BL_IG . 'me/media?' => static fn(): array => bl_json(bl_media_page(1, 25, $next)),
         'https://evil.example/' => static fn(): array => bl_json(bl_media_page(100, 25, null)),
         'https://graph.instagram.com.evil.example/' => static fn(): array => bl_json(bl_media_page(100, 25, null)),
@@ -229,5 +230,32 @@ bl_assert_same(
     bl_request_urls()[0] ?? null,
     'refresh_token requests /refresh_access_token with ig_refresh_token'
 );
+
+foreach ([
+    'an empty access_token' => ['access_token' => '', 'expires_in' => 5184000],
+    'a blank access_token' => ['access_token' => '   ', 'expires_in' => 5184000],
+    'a zero expires_in' => ['access_token' => 'new', 'expires_in' => 0],
+    'a negative expires_in' => ['access_token' => 'new', 'expires_in' => -5],
+    'a missing access_token' => ['expires_in' => 5184000],
+] as $label => $body) {
+    bl_stub_http([BL_IG . 'refresh_access_token?' => static fn(): array => bl_json($body)]);
+    $e = bl_catch(static fn() => $api->refresh_token('tok'));
+    bl_assert_same('Unexpected response from Instagram (HTTP 200)', $e?->getMessage(), "a refresh with $label is rejected");
+}
+
+bl_stub_http([BL_IG . '17890?' => static fn(): array => bl_json(bl_media_item(7, ['id' => '17890', 'media_url' => 'https://scontent.cdninstagram.com/fresh.jpg']))]);
+$item = $api->fetch_media_item('tok', '17890');
+bl_assert_same('https://scontent.cdninstagram.com/fresh.jpg', $item['image_url'] ?? null, 'fetch_media_item returns a fresh image url');
+bl_assert_same(
+    BL_IG . '17890?fields=' . BioLinks_Instagram::MEDIA_FIELDS . '&access_token=tok',
+    bl_request_urls()[0] ?? null,
+    'fetch_media_item asks for the one post'
+);
+bl_stub_http([BL_IG => static fn(): array => bl_json(['error' => ['message' => 'Object with ID 17890 does not exist', 'code' => 100]], 400)]);
+$e = bl_catch(static fn() => $api->fetch_media_item('tok', '17890'));
+bl_assert_same(100, $e?->getCode(), 'fetch_media_item throws when the post is gone');
+bl_stub_http([BL_IG => static fn(): array => bl_json(['id' => '17890'])]);
+$e = bl_catch(static fn() => $api->fetch_media_item('tok', '17890'));
+bl_assert_same('Unexpected response from Instagram (HTTP 200)', $e?->getMessage(), 'fetch_media_item rejects an item without a timestamp');
 
 bl_done();

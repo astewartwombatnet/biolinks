@@ -88,6 +88,9 @@ class BioLinks_Admin
         $editing = null;
         if (isset($_GET['edit'])) {
             $editing = BioLinks_DB::get_link(absint(wp_unslash($_GET['edit'])));
+            if ($editing !== null && $editing->link_type === 'post') {
+                $editing = null; // Post links are edited in the Instagram tab; this form would turn them into buttons.
+            }
         }
 
         $tab = isset($_GET['tab']) ? sanitize_text_field(wp_unslash($_GET['tab'])) : 'page';
@@ -841,6 +844,12 @@ class BioLinks_Admin
                 'starts_at' => $starts_at,
                 'ends_at' => $ends_at,
             ];
+
+            $existing = $id > 0 ? BioLinks_DB::get_link($id) : null;
+            if ($existing !== null && $existing->link_type === 'post') {
+                wp_safe_redirect(admin_url('admin.php?page=biolinks&tab=instagram'));
+                exit;
+            }
 
             if ($id > 0) {
                 BioLinks_DB::update_link($id, $data);

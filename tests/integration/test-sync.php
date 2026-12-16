@@ -2,7 +2,7 @@
 require __DIR__ . '/bootstrap.php';
 
 const BL_IG = 'https://graph.instagram.com/';
-const BL_CDN = 'https://scontent.example.test/';
+const BL_CDN = 'https://scontent-syd2-1.cdninstagram.com/';
 const BL_AUTH_MESSAGE = 'Instagram rejected the access token';
 
 function bl_json(array $body, int $code = 200): array
@@ -44,10 +44,20 @@ function bl_auth_error(): array
     ]], 400);
 }
 
+function bl_not_refreshable(): array
+{
+    return bl_json(['error' => [
+        'message' => 'The access token is not eligible to be refreshed',
+        'type' => 'OAuthException',
+        'code' => 10,
+    ]], 400);
+}
+
 function bl_routes(array $feed, array $extra = []): array
 {
     return $extra + [
         BL_IG . 'me?' => static fn(): array => bl_json(['id' => '178', 'username' => 'wombatnet']),
+        BL_IG . 'refresh_access_token?' => static fn(): array => bl_not_refreshable(),
         BL_IG . 'me/media?' => static fn(): array => bl_json(['data' => $feed]),
         BL_CDN => bl_jpeg_response(),
     ];
@@ -193,10 +203,8 @@ bl_assert($e instanceof BioLinks_Instagram_Exception, 'connect with a bad token 
 bl_assert_same('', BioLinks_DB::get_config('ig_token'), 'a bad token is not stored');
 bl_assert_same('', BioLinks_DB::get_config('ig_username'), 'a bad token stores no username');
 bl_assert_same('', BioLinks_DB::get_config('ig_token_expires'), 'a bad token stores no expiry');
-bl_assert(
-    str_contains(BioLinks_DB::get_config('ig_last_error'), 'Error validating access token'),
-    "ig_last_error carries Instagram's reason: " . BioLinks_DB::get_config('ig_last_error')
-);
+bl_assert_same(190, $e?->getCode(), 'connect rethrows the Instagram error for the admin to show');
+bl_assert_same('old error', BioLinks_DB::get_config('ig_last_error'), 'a rejected paste leaves the sync health alone');
 bl_assert_same(false, wp_next_scheduled(BioLinks_Sync::CRON_HOOK), 'a bad token schedules nothing');
 bl_assert_same([BL_IG . 'me?fields=id,username&access_token=bad'], bl_media_requests(), 'a bad token stops after the profile request');
 bl_assert_same(0, count(BioLinks_DB::get_ig_media_list()), 'a bad token syncs nothing');
@@ -239,7 +247,7 @@ bl_assert(
     'ig_last_error says the token was rejected: ' . BioLinks_DB::get_config('ig_last_error')
 );
 bl_assert_same(
-    'Instagram rejected the access token. Generate a new token in the Meta App Dashboard and paste it in the Instagram tab.',
+    'Instagram rejected the access token. Generate a new token in the Meta App Dashboard and paste it under "Replace access token" in the Instagram tab.',
     BioLinks_DB::get_config('ig_last_error'),
     'the rejected token message tells staff what to do'
 );
@@ -283,6 +291,9 @@ $gone_link = BioLinks_DB::attach_link_to_ig_media((int) bl_row('gone')->id, 'htt
 bl_stub_http(bl_routes([
     bl_feed_item('n1', '2026-12-01T00:00:00+0000'),
     bl_feed_item('n2', '2026-06-01T00:00:00+0000'),
+], [
+    BL_IG . 'old?' => static fn(): array => bl_json(bl_feed_item('old', '2025-01-01T00:00:00+0000')),
+    BL_IG . 'gone?' => static fn(): array => bl_json(bl_feed_item('gone', '2026-07-01T00:00:00+0000')),
 ]));
 $result = (new BioLinks_Sync())->run();
 bl_assert_same(['fetched' => 2, 'added' => 2, 'missing' => 1, 'imported' => 4], $result, 'run reports the missing post');
@@ -386,9 +397,26 @@ bl_stub_http([BL_IG => static fn(): array => bl_auth_error()]);
 bl_assert_same(false, (new BioLinks_Sync())->maybe_refresh_token(), 'a failed refresh returns false');
 bl_assert_same('new', BioLinks_DB::get_config('ig_token'), 'a failed refresh keeps the token');
 bl_assert(
-    str_starts_with(BioLinks_DB::get_config('ig_last_error'), BL_AUTH_MESSAGE),
-    'a failed refresh records the error: ' . BioLinks_DB::get_config('ig_last_error')
+    str_starts_with(BioLinks_DB::get_config('ig_last_error'), 'The Instagram access token could not be renewed automatically: ' . BL_AUTH_MESSAGE),
+    'a failed refresh says the renewal failed and why: ' . BioLinks_DB::get_config('ig_last_error')
 );
+
+foreach (['an empty token' => ['access_token' => '', 'expires_in' => 5184000], 'a zero lifetime' => ['access_token' => 'other', 'expires_in' => 0]] as $label => $body) {
+    BioLinks_DB::set_config('ig_last_error', '');
+    bl_stub_http([BL_IG . 'refresh_access_token?' => static fn(): array => bl_json($body)]);
+    bl_assert_same(false, (new BioLinks_Sync())->maybe_refresh_token(), "a refresh answered with $label fails");
+    bl_assert_same('new', BioLinks_DB::get_config('ig_token'), "a refresh answered with $label keeps the working token");
+    bl_assert(BioLinks_DB::get_config('ig_last_error') !== '', "a refresh answered with $label is recorded");
+    bl_assert_same(true, BioLinks_Sync::token_needs_attention(), "a refresh answered with $label needs attention");
+}
+
+BioLinks_DB::set_config('ig_last_error', '');
+bl_stub_http([BL_IG . 'refresh_access_token?' => static function (): array {
+    (new BioLinks_Sync())->disconnect();
+    return bl_json(['access_token' => 'late', 'expires_in' => 5184000]);
+}]);
+bl_assert_same(false, (new BioLinks_Sync())->maybe_refresh_token(), 'a refresh that lands after a disconnect is dropped');
+bl_assert_same('', BioLinks_DB::get_config('ig_token'), 'a refresh that lands after a disconnect does not reconnect');
 
 bl_reset();
 BioLinks_DB::set_config('ig_token', 'tok');
@@ -461,6 +489,131 @@ do_action("activate_$plugin");
 bl_assert(wp_next_scheduled(BioLinks_Sync::CRON_HOOK) !== false, 'activation with a token schedules the sync');
 do_action("deactivate_$plugin");
 bl_assert_same(false, wp_next_scheduled(BioLinks_Sync::CRON_HOOK), 'deactivation clears the schedule');
+
+// A linked post older than the feed whose image was deleted gets a fresh image link and comes back.
+bl_reset();
+BioLinks_DB::set_config('ig_token', 'tok');
+BioLinks_DB::upsert_ig_media([
+    'ig_id' => 'old1', 'caption' => 'Old', 'media_type' => 'IMAGE', 'image_url' => BL_CDN . 'old1-expired.jpg',
+    'permalink' => 'https://www.instagram.com/p/old1/', 'posted_at' => '2025-01-01 00:00:00',
+]);
+$old1_link = BioLinks_DB::attach_link_to_ig_media((int) bl_row('old1')->id, 'https://wombatnet.co.nz/old', '');
+$expired_cdn = [BL_CDN . 'old1-expired.jpg' => static fn(): array => ['code' => 403, 'body' => 'URL signature expired']];
+bl_stub_http(bl_routes([bl_feed_item('new1', '2026-12-01T00:00:00+0000')], $expired_cdn + [
+    BL_IG . 'old1?' => static fn(): array => bl_json(bl_feed_item('old1', '2025-01-01T00:00:00+0000')),
+]));
+$result = (new BioLinks_Sync())->run();
+bl_assert_same(2, $result['imported'], 'run imports the new post and the old linked post');
+bl_assert(in_array(BL_IG . 'old1?fields=' . BioLinks_Instagram::MEDIA_FIELDS . '&access_token=tok', bl_media_requests(), true), 'run asks Instagram for a fresh image link for a post outside the feed');
+bl_assert_same(BL_CDN . 'old1.jpg', bl_row('old1')->image_url, 'the fresh image link is stored');
+bl_assert_same([$old1_link], bl_public_link_ids(), 'the old linked post is public');
+
+wp_delete_attachment((int) bl_row('old1')->attachment_id, true);
+bl_assert_same([], bl_public_link_ids(), 'deleting the image hides the post');
+bl_assert_same(1, BioLinks_DB::count_hidden_linked_posts(), 'the hidden linked post is counted');
+bl_stub_http(bl_routes([bl_feed_item('new1', '2026-12-01T00:00:00+0000')], [
+    BL_IG . 'old1?' => static fn(): array => bl_json(bl_feed_item('old1', '2025-01-01T00:00:00+0000')),
+]));
+$result = (new BioLinks_Sync())->run();
+bl_assert_same(1, $result['imported'], 'the next sync re-imports the deleted image of a post outside the feed');
+bl_assert_same([$old1_link], bl_public_link_ids(), 'the re-imported old post is public again');
+bl_assert_same(0, BioLinks_DB::count_hidden_linked_posts(), 'no hidden linked post is left');
+bl_assert_same(null, bl_row('old1')->image_failed_at, 'a successful import clears the failure mark');
+
+// When Instagram cannot give a fresh image, the failure is recorded and the row stops blocking newer posts.
+wp_delete_attachment((int) bl_row('old1')->attachment_id, true);
+bl_stub_http(bl_routes([bl_feed_item('new1', '2026-12-01T00:00:00+0000')], [
+    BL_IG . 'old1?' => static fn(): array => bl_json(['error' => ['message' => 'Object with ID old1 does not exist', 'code' => 100]], 400),
+]));
+$result = (new BioLinks_Sync())->run();
+bl_assert_same(0, $result['imported'], 'a post Instagram no longer serves cannot be re-imported');
+bl_assert(bl_row('old1')->image_failed_at !== null, 'the failed import is marked on the row');
+bl_assert_same(1, BioLinks_DB::count_hidden_linked_posts(), 'the post is counted as hidden from the page');
+bl_assert_same('', BioLinks_DB::get_config('ig_last_error'), 'a failed image does not fail the sync');
+BioLinks_DB::upsert_ig_media([
+    'ig_id' => 'fresh', 'caption' => 'Fresh', 'media_type' => 'IMAGE', 'image_url' => BL_CDN . 'fresh.jpg',
+    'permalink' => 'https://www.instagram.com/p/fresh/', 'posted_at' => '2026-12-02 00:00:00',
+]);
+bl_assert_same(
+    ['fresh', 'old1'],
+    array_column(BioLinks_DB::get_ig_media_needing_images(5), 'ig_id'),
+    'a post that failed to import queues after posts that never failed'
+);
+
+bl_reset();
+BioLinks_DB::set_config('ig_token', 'tok');
+BioLinks_DB::upsert_ig_media([
+    'ig_id' => 'blank', 'caption' => '', 'media_type' => 'VIDEO', 'image_url' => '',
+    'permalink' => 'https://www.instagram.com/p/blank/', 'posted_at' => '2026-12-01 00:00:00',
+]);
+BioLinks_DB::attach_link_to_ig_media((int) bl_row('blank')->id, 'https://wombatnet.co.nz/', '');
+bl_assert_same(1, BioLinks_DB::count_hidden_linked_posts(), 'a linked post without any image is counted as hidden');
+
+// Only https images on Instagram's CDN are downloaded.
+bl_reset();
+foreach (['http://scontent.cdninstagram.com/x.jpg', 'https://evil.example/x.jpg', 'https://cdninstagram.com.evil.example/x.jpg', 'https://scontent.cdninstagram.com:8080/x.jpg', 'ftp://scontent.cdninstagram.com/x.jpg'] as $n => $url) {
+    BioLinks_DB::upsert_ig_media([
+        'ig_id' => "bad$n", 'caption' => '', 'media_type' => 'IMAGE', 'image_url' => $url,
+        'permalink' => '', 'posted_at' => '2026-12-01 00:00:00',
+    ]);
+    bl_stub_http([]);
+    bl_assert_same(0, (new BioLinks_Sync())->import_image(bl_row("bad$n")), "$url is not downloaded");
+    bl_assert_same([], $GLOBALS['bl_requests'], "$url makes no request");
+    bl_assert(bl_row("bad$n")->image_failed_at !== null, "$url is marked as failed");
+}
+bl_assert_same(true, BioLinks_Sync::is_image_url('https://scontent-syd2-1.cdninstagram.com/v/t51/x.jpg?oh=1'), 'an Instagram CDN url is allowed');
+bl_assert_same(true, BioLinks_Sync::is_image_url('https://scontent.xx.fbcdn.net/v/x.jpg'), 'a Facebook CDN url is allowed');
+
+// Two overlapping runs do not import the same image twice.
+bl_reset();
+BioLinks_DB::set_config('ig_token', 'tok');
+bl_stub_http(bl_routes($small_feed));
+add_option(BioLinks_Sync::IMPORT_LOCK, (string) time(), '', 'no');
+$result = (new BioLinks_Sync())->run();
+bl_assert_same(0, $result['imported'], 'a run skips imports while another run holds the lock');
+bl_assert_same(3, count(BioLinks_DB::get_ig_media_list()), 'a run that skips imports still stores the posts');
+bl_assert_same((string) time(), substr((string) get_option(BioLinks_Sync::IMPORT_LOCK), 0, 10), 'the other run keeps its lock');
+update_option(BioLinks_Sync::IMPORT_LOCK, (string) (time() - HOUR_IN_SECONDS));
+$result = (new BioLinks_Sync())->run();
+bl_assert_same(3, $result['imported'], 'a stale lock is taken over');
+bl_assert_same(false, get_option(BioLinks_Sync::IMPORT_LOCK), 'the lock is released after the imports');
+
+// An unexpected error is recorded without its message, and never fatals cron.
+bl_reset();
+BioLinks_DB::set_config('ig_token', 'tok');
+BioLinks_DB::set_config('ig_token_saved_at', (string) time());
+BioLinks_DB::set_config('ig_token_expires', (string) (time() + 50 * DAY_IN_SECONDS));
+bl_stub_http([BL_IG . 'me/media?' => static function (string $url): array {
+    throw new RuntimeException("third-party filter broke on $url");
+}]);
+bl_assert_same(null, bl_catch_throwable(static fn() => BioLinks_Sync::cron_tick()), 'cron_tick survives an unexpected error');
+$error = BioLinks_DB::get_config('ig_last_error');
+bl_assert(str_starts_with($error, 'Something went wrong on this site while talking to Instagram.'), "an unexpected error is recorded: $error");
+bl_assert(!str_contains($error, 'tok') && !str_contains($error, 'graph.instagram.com'), 'the recorded error carries no url or token');
+bl_assert_same(true, BioLinks_Sync::token_needs_attention(), 'an unexpected sync failure needs attention');
+
+// The cron schedule comes back with the next sync, and a sync that stops is noticed.
+bl_reset();
+BioLinks_DB::set_config('ig_token', 'tok');
+BioLinks_DB::set_config('ig_token_expires', (string) (time() + 50 * DAY_IN_SECONDS));
+bl_stub_http(bl_routes($small_feed));
+(new BioLinks_Sync())->run();
+bl_assert(wp_next_scheduled(BioLinks_Sync::CRON_HOOK) !== false, 'a sync puts back a lost cron event');
+bl_assert_same(false, BioLinks_Sync::token_needs_attention(), 'a fresh sync needs no attention');
+BioLinks_DB::set_config('ig_last_sync', (string) (time() - 3 * DAY_IN_SECONDS));
+bl_assert_same(true, BioLinks_Sync::token_needs_attention(), 'no successful sync for 3 days needs attention');
+BioLinks_DB::set_config('ig_last_sync', (string) (time() - DAY_IN_SECONDS));
+bl_assert_same(false, BioLinks_Sync::token_needs_attention(), 'a sync a day ago needs no attention');
+
+// connect learns the real expiry of an older pasted token by refreshing it.
+bl_reset();
+bl_stub_http(bl_routes($small_feed, [
+    BL_IG . 'refresh_access_token?' => static fn(): array => bl_json(['access_token' => 'renewed', 'expires_in' => 5184000]),
+]));
+(new BioLinks_Sync())->connect('pasted-weeks-ago');
+bl_assert_same('renewed', BioLinks_DB::get_config('ig_token'), 'an older pasted token is swapped for its refreshed one');
+bl_assert(abs((int) BioLinks_DB::get_config('ig_token_expires') - (time() + 5184000)) <= 5, 'the refreshed expiry is stored on connect');
+bl_assert(str_ends_with(bl_media_requests()[2] ?? '', 'access_token=renewed'), 'the first sync uses the refreshed token');
 
 bl_reset();
 bl_done();

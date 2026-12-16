@@ -40,7 +40,7 @@ function bl_link_ids(array $links): array
 }
 
 bl_reset();
-bl_assert_same('3', BioLinks_DB::SCHEMA_VERSION, 'schema version is 3');
+bl_assert_same('4', BioLinks_DB::SCHEMA_VERSION, 'schema version is 4: v3 added Instagram posts, v4 the image failure mark');
 bl_assert_same($GLOBALS['wpdb']->prefix . 'biolinks_ig_media', BioLinks_DB::table_ig_media(), 'ig media table name');
 bl_assert_same('1', BioLinks_DB::get_config('show_post_grid'), 'post grid shown by default');
 bl_assert_same('1', BioLinks_DB::get_config('show_buttons'), 'buttons shown by default');

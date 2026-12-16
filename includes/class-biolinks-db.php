@@ -7,7 +7,7 @@ if (!defined('ABSPATH')) {
 
 class BioLinks_DB
 {
-    public const SCHEMA_VERSION = '3';
+    public const SCHEMA_VERSION = '4';
 
     public const SOURCES = [
         'instagram',
@@ -134,6 +134,7 @@ class BioLinks_DB
             label varchar(80) NOT NULL DEFAULT '',
             on_instagram tinyint(1) NOT NULL DEFAULT 1,
             synced_at datetime DEFAULT NULL,
+            image_failed_at datetime DEFAULT NULL,
             PRIMARY KEY  (id),
             UNIQUE KEY ig_id (ig_id),
             KEY posted_at (posted_at)
@@ -375,10 +376,10 @@ class BioLinks_DB
         return (int) $wpdb->insert_id;
     }
 
-    public static function update_link(int $id, array $data): void
+    public static function update_link(int $id, array $data): bool
     {
         global $wpdb;
-        $wpdb->update(self::table_links(), self::link_columns($data), ['id' => $id]);
+        return $wpdb->update(self::table_links(), self::link_columns($data), ['id' => $id]) !== false;
     }
 
     private static function link_columns(array $data): array
@@ -474,7 +475,7 @@ class BioLinks_DB
             "SELECT m.* FROM $table m
              LEFT JOIN {$wpdb->posts} p ON p.ID = m.attachment_id AND p.post_type = 'attachment'
              WHERE m.image_url <> '' AND (m.attachment_id = 0 OR p.ID IS NULL)
-             ORDER BY (m.link_id > 0) DESC, m.posted_at DESC, m.id DESC
+             ORDER BY m.image_failed_at IS NOT NULL, m.image_failed_at ASC, (m.link_id > 0) DESC, m.posted_at DESC, m.id DESC
              LIMIT %d",
             $limit
         ));
@@ -483,7 +484,32 @@ class BioLinks_DB
     public static function set_ig_media_attachment(int $id, int $attachment_id): void
     {
         global $wpdb;
-        $wpdb->update(self::table_ig_media(), ['attachment_id' => $attachment_id], ['id' => $id]);
+        $wpdb->update(self::table_ig_media(), ['attachment_id' => $attachment_id, 'image_failed_at' => null], ['id' => $id]);
+    }
+
+    public static function set_ig_media_image_url(int $id, string $image_url): void
+    {
+        global $wpdb;
+        $wpdb->update(self::table_ig_media(), ['image_url' => $image_url], ['id' => $id]);
+    }
+
+    public static function mark_ig_media_image_failed(int $id): void
+    {
+        global $wpdb;
+        $wpdb->update(self::table_ig_media(), ['image_failed_at' => current_time('mysql', true)], ['id' => $id]);
+    }
+
+    public static function count_hidden_linked_posts(): int
+    {
+        global $wpdb;
+        $table = self::table_ig_media();
+        $links = self::table_links();
+        return (int) $wpdb->get_var(
+            "SELECT COUNT(*) FROM $table m
+             INNER JOIN $links l ON l.id = m.link_id AND l.link_type = 'post'
+             LEFT JOIN {$wpdb->posts} p ON p.ID = m.attachment_id AND p.post_type = 'attachment'
+             WHERE p.ID IS NULL"
+        );
     }
 
     public static function mark_ig_media_presence(array $seen_ig_ids, string $oldest_seen_posted_at): int
@@ -527,13 +553,19 @@ class BioLinks_DB
         $existing = (int) $media->link_id > 0 ? self::get_link((int) $media->link_id) : null;
         if ($existing !== null) {
             $link_id = (int) $existing->id;
-            self::update_link($link_id, $data + [
+            $updated = self::update_link($link_id, $data + [
                 'position' => (int) $existing->position,
                 'starts_at' => $existing->starts_at,
                 'ends_at' => $existing->ends_at,
             ]);
+            if (!$updated) {
+                return 0;
+            }
         } else {
             $link_id = self::insert_link($data);
+            if ($link_id === 0) {
+                return 0;
+            }
         }
 
         $wpdb->update(self::table_ig_media(), ['link_id' => $link_id, 'label' => $label], ['id' => $media_id]);

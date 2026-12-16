@@ -20,7 +20,7 @@ class BioLinks_Instagram
 
     private const PAGE_SIZE = 25;
 
-    public function fetch_profile(string $token): array
+    public function fetch_profile(#[\SensitiveParameter] string $token): array
     {
         $data = $this->get(self::API_BASE . '/me?fields=id,username&access_token=' . rawurlencode($token));
 
@@ -31,7 +31,7 @@ class BioLinks_Instagram
         return ['id' => (string) $data['id'], 'username' => (string) $data['username']];
     }
 
-    public function fetch_media(string $token, int $limit): array
+    public function fetch_media(#[\SensitiveParameter] string $token, int $limit): array
     {
         $items = [];
         $url = self::API_BASE . '/me/media?fields=' . self::MEDIA_FIELDS . '&limit=' . self::PAGE_SIZE
@@ -61,17 +61,33 @@ class BioLinks_Instagram
         return $items;
     }
 
-    public function refresh_token(string $token): array
+    public function fetch_media_item(#[\SensitiveParameter] string $token, string $ig_id): array
+    {
+        $data = $this->get(
+            self::API_BASE . '/' . rawurlencode($ig_id) . '?fields=' . self::MEDIA_FIELDS . '&access_token=' . rawurlencode($token)
+        );
+
+        $item = $this->normalize_media($data);
+        if ($item === null) {
+            throw $this->unexpected(200);
+        }
+
+        return $item;
+    }
+
+    public function refresh_token(#[\SensitiveParameter] string $token): array
     {
         $data = $this->get(
             self::API_BASE . '/refresh_access_token?grant_type=ig_refresh_token&access_token=' . rawurlencode($token)
         );
 
-        if (!isset($data['access_token'], $data['expires_in']) || !is_string($data['access_token']) || !is_numeric($data['expires_in'])) {
+        $new_token = is_string($data['access_token'] ?? null) ? trim($data['access_token']) : '';
+        $expires_in = is_numeric($data['expires_in'] ?? null) ? (int) $data['expires_in'] : 0;
+        if ($new_token === '' || $expires_in <= 0) {
             throw $this->unexpected(200);
         }
 
-        return ['token' => $data['access_token'], 'expires_at' => time() + (int) $data['expires_in']];
+        return ['token' => $new_token, 'expires_at' => time() + $expires_in];
     }
 
     private function normalize_media(array $raw): ?array
@@ -100,10 +116,11 @@ class BioLinks_Instagram
         $parts = wp_parse_url($url);
         return is_array($parts)
             && ($parts['scheme'] ?? '') === 'https'
+            && !isset($parts['port'])
             && ($parts['host'] ?? '') === (string) wp_parse_url(self::API_BASE, PHP_URL_HOST);
     }
 
-    private function get(string $url): array
+    private function get(#[\SensitiveParameter] string $url): array
     {
         $response = wp_remote_get($url, ['timeout' => 15]);
 

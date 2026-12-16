@@ -2,7 +2,7 @@
 require __DIR__ . '/bootstrap.php';
 
 const BL_IG = 'https://graph.instagram.com/';
-const BL_CDN = 'https://scontent.example.test/';
+const BL_CDN = 'https://scontent-syd2-1.cdninstagram.com/';
 const BL_UNLINKED_CAPTION = 'Unlinked winter promo';
 
 function bl_json(array $body, int $code = 200): array

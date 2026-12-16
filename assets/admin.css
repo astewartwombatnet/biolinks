@@ -381,6 +381,7 @@
 
 .bl-ig-edit {
     display: flex;
+    flex-wrap: wrap;
     gap: 1.5rem;
     align-items: flex-start;
 }
@@ -399,8 +400,12 @@
 }
 
 .bl-ig-edit-body {
-    flex: 1;
+    flex: 1 1 260px;
     min-width: 0;
+}
+
+.bl-ig-replace {
+    margin-top: 1rem;
 }
 
 .bl-ig-caption {
@@ -465,5 +470,10 @@
 
 .bl-badge-linked {
     background: #0a7286;
+    color: #fff;
+}
+
+.bl-ig-badges .bl-badge-hidden {
+    background: #b32d2e;
     color: #fff;
 }

@@ -2,7 +2,7 @@
 require __DIR__ . '/bootstrap.php';
 
 const BL_IG = 'https://graph.instagram.com/';
-const BL_CDN = 'https://scontent.example.test/';
+const BL_CDN = 'https://scontent-syd2-1.cdninstagram.com/';
 const BL_SECRET_TOKEN = 'IGQWRsecretT0KEN42';
 
 function bl_json(array $body, int $code = 200): array
@@ -31,6 +31,11 @@ function bl_routes(array $extra = []): array
     ];
     return $extra + [
         BL_IG . 'me?' => static fn(): array => bl_json(['id' => '178', 'username' => 'wombatnet']),
+        BL_IG . 'refresh_access_token?' => static fn(): array => bl_json(['error' => [
+            'message' => 'The access token is not eligible to be refreshed',
+            'type' => 'OAuthException',
+            'code' => 10,
+        ]], 400),
         BL_IG . 'me/media?' => static fn(): array => bl_json(['data' => $feed]),
         BL_CDN => bl_jpeg_response(),
     ];
@@ -122,7 +127,8 @@ bl_stub_http(bl_routes([BL_IG . 'me?' => static fn(): array => bl_auth_error()])
 bl_assert_same('connect_failed', $admin->process_action('ig_connect', ['ig_token' => 'bad']), 'a rejected token fails to connect');
 bl_assert_same('', BioLinks_DB::get_config('ig_token'), 'a rejected token is not stored');
 $html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram', 'ig_notice' => 'connect_failed'], [$admin, 'render_tab']);
-bl_assert(str_contains($html, 'Error validating access token'), "a failed connection shows Instagram's reason");
+bl_assert(str_contains($html, 'Instagram rejected the access token. Generate a new token'), 'a failed connection says the token was rejected and what to do');
+bl_assert_same('', BioLinks_DB::get_config('ig_last_error'), 'a failed connection is not recorded as a sync failure');
 bl_assert(str_contains($html, 'type="password"'), 'the token field is a password field');
 bl_assert(str_contains($html, 'Instagram API with Instagram Login'), 'the setup steps name the Meta product');
 bl_assert(!str_contains($html, 'Sync now'), 'no Sync now button before connecting');
@@ -205,7 +211,10 @@ bl_assert_same(2, bl_post_link_count(), 'removing deletes the link row');
 bl_assert_same('', $admin->process_action('ig_save_link', ['media_id' => '999999', 'link_url' => 'https://wombatnet.co.nz/', 'label' => '']), 'an unknown post does nothing');
 bl_assert_same(2, bl_post_link_count(), 'an unknown post creates no link');
 
-$nopic_404 = [BL_CDN . 'nopic.jpg' => static fn(): array => ['code' => 404, 'body' => 'Not found']];
+$nopic_404 = [
+    BL_CDN . 'nopic.jpg' => static fn(): array => ['code' => 404, 'body' => 'Not found'],
+    BL_IG . 'nopic?' => static fn(): array => bl_json(bl_feed_item('nopic', '2026-11-30T00:00:00+0000')),
+];
 bl_stub_http(bl_routes([BL_IG . 'me/media?' => static fn(): array => bl_auth_error()] + $nopic_404));
 bl_assert_same('sync_failed', $admin->process_action('ig_sync', []), 'a rejected sync fails');
 bl_stub_http(bl_routes($nopic_404));
@@ -231,7 +240,11 @@ bl_assert(str_contains($html, 'Linked, 7 clicks'), 'the linked badge shows the c
 bl_assert_same(1, substr_count($html, 'Not on Instagram any more'), 'a post gone from Instagram is flagged');
 bl_assert(str_contains($html, 'ig_edit=' . $b), 'tiles open the edit panel');
 bl_assert(str_contains($html, wp_get_attachment_image_url((int) BioLinks_DB::get_ig_media($b)->attachment_id, 'medium')), 'tiles show the imported image');
-bl_assert(str_contains($html, BL_CDN . 'nopic.jpg'), 'a tile without an import falls back to the Instagram image');
+bl_assert(!str_contains($html, BL_CDN), 'the admin never loads images from the Instagram CDN');
+bl_assert(str_contains($html, 'bl-ig-placeholder'), 'a tile without an import shows a placeholder');
+bl_assert_same(1, substr_count($html, 'Not on your page: image missing'), 'a linked post without a local image is flagged on its tile');
+bl_assert(str_contains($html, '1 linked post is not on your page because its image is missing'), 'the tab says a linked post is hidden');
+bl_assert(str_contains($html, 'Replace access token') && substr_count($html, 'value="ig_connect"') === 1, 'a connected tab offers to replace the token');
 bl_assert(!str_contains($html, 'bl-ig-edit'), 'no edit panel without ig_edit');
 bl_assert(!str_contains($html, BL_SECRET_TOKEN), 'the tab never prints the token');
 
@@ -266,10 +279,16 @@ BioLinks_DB::set_config('ig_last_error', '');
 BioLinks_DB::set_config('ig_token_expires', (string) (time() + 3 * DAY_IN_SECONDS));
 $html = bl_with_get([], [$admin, 'render_health_notice']);
 bl_assert(
-    str_contains($html, 'The Instagram connection expires on ' . wp_date(get_option('date_format'), (int) BioLinks_DB::get_config('ig_token_expires')) . '.'),
-    'the health notice warns about a token close to expiry'
+    str_contains($html, 'The Instagram access token expires on ' . wp_date(get_option('date_format'), (int) BioLinks_DB::get_config('ig_token_expires')) . '. Press Sync now'),
+    'the health notice warns about a token close to expiry and says how to renew it'
 );
 BioLinks_DB::set_config('ig_token_expires', (string) (time() + 30 * DAY_IN_SECONDS));
+$html = bl_with_get([], [$admin, 'render_health_notice']);
+bl_assert(str_contains($html, '1 linked post is not on your page'), 'the health notice reports a hidden linked post');
+BioLinks_DB::set_config('ig_last_sync', (string) (time() - 3 * DAY_IN_SECONDS));
+bl_assert(str_contains(bl_with_get([], [$admin, 'render_health_notice']), 'Instagram posts have not synced for 3 days.'), 'the health notice reports a sync that stopped');
+BioLinks_DB::set_config('ig_last_sync', (string) time());
+$admin->process_action('ig_remove_link', ['media_id' => (string) $nopic]);
 bl_assert_same('', bl_with_get([], [$admin, 'render_health_notice']), 'no health notice for a healthy token');
 
 $cookie = bl_admin_cookie_header();
@@ -282,9 +301,12 @@ $response = bl_http('POST', '/wp-admin/admin.php?page=biolinks', [
 ], ['Cookie' => $cookie]);
 bl_assert_same(302, $response['code'], 'a posted action redirects');
 bl_assert(
-    str_ends_with($response['headers']['location'] ?? '', 'admin.php?page=biolinks&tab=instagram&ig_notice=invalid_url&ig_edit=' . $c),
-    'an invalid URL redirects back to the edit panel: ' . ($response['headers']['location'] ?? '')
+    str_contains($response['headers']['location'] ?? '', 'admin.php?page=biolinks&tab=instagram&ig_notice=invalid_url&ig_edit=' . $c . '&ig_url=javascript%3Aalert%281%29'),
+    'an invalid URL redirects back to the edit panel with what was typed: ' . ($response['headers']['location'] ?? '')
 );
+$html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram', 'ig_edit' => (string) $c, 'ig_notice' => 'invalid_url', 'ig_url' => 'wombatnet.co.nz/plans "x"', 'ig_label' => 'Plans <b>now</b>'], [$admin, 'render_tab']);
+bl_assert(str_contains($html, 'value="wombatnet.co.nz/plans &quot;x&quot;"'), 'the panel shows the rejected URL, escaped');
+bl_assert(str_contains($html, 'value="Plans now"'), 'the panel keeps the typed label');
 
 $response = bl_http('POST', '/wp-admin/admin.php?page=biolinks', [
     'bl_action' => 'ig_remove_link',
@@ -307,5 +329,98 @@ bl_assert_same(BL_SECRET_TOKEN, BioLinks_DB::get_config('ig_token'), 'a bad nonc
 bl_assert_same('disconnected', $admin->process_action('ig_disconnect', []), 'disconnecting');
 bl_assert_same('', BioLinks_DB::get_config('ig_token'), 'disconnecting forgets the token');
 bl_assert_same('', bl_with_get([], [$admin, 'render_health_notice']), 'no health notice without a token');
+
+// Replacing the token while connected.
+bl_reset();
+bl_stub_http(bl_routes());
+$admin->process_action('ig_connect', ['ig_token' => 'first']);
+bl_stub_http(bl_routes([BL_IG . 'me?' => static fn(): array => bl_auth_error()]));
+bl_assert_same('connect_failed', $admin->process_action('ig_connect', ['ig_token' => 'rejected']), 'a rejected replacement fails');
+bl_assert_same('first', BioLinks_DB::get_config('ig_token'), 'a rejected replacement keeps the working token');
+bl_assert_same(false, BioLinks_Sync::token_needs_attention(), 'a rejected replacement does not flag the working connection');
+$html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram', 'ig_notice' => 'connect_failed'], [$admin, 'render_tab']);
+bl_assert(str_contains($html, 'Instagram rejected the access token.'), 'a rejected replacement says why');
+bl_assert(str_contains($html, 'Connected as @wombatnet'), 'the tab still shows the working connection');
+bl_stub_http(bl_routes([BL_IG . 'me?' => static fn(): array => bl_json(['id' => '178', 'username' => 'wombatnet_nz'])]));
+bl_assert_same('connected', $admin->process_action('ig_connect', ['ig_token' => 'second']), 'a good replacement connects');
+bl_assert_same('second', BioLinks_DB::get_config('ig_token'), 'a good replacement stores the new token');
+bl_assert_same('wombatnet_nz', BioLinks_DB::get_config('ig_username'), 'a good replacement updates the account');
+bl_assert_same(3, count(BioLinks_DB::get_ig_media_list()), 'a replacement keeps the stored posts');
+
+// An unexpected error while connecting is shown without its message and never fatals.
+bl_reset();
+bl_stub_http([BL_IG . 'me?' => static function (string $url): array {
+    throw new RuntimeException("transport broke on $url");
+}]);
+bl_assert_same('connect_failed', $admin->process_action('ig_connect', ['ig_token' => BL_SECRET_TOKEN]), 'an unexpected error fails the connection');
+$html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram', 'ig_notice' => 'connect_failed'], [$admin, 'render_tab']);
+bl_assert(str_contains($html, 'Something went wrong on this site while talking to Instagram.'), 'an unexpected error shows a plain message');
+bl_assert(!str_contains($html, BL_SECRET_TOKEN) && !str_contains($html, 'transport broke'), 'an unexpected error never shows its message or the token');
+
+// Sync now renews a token that is due, and keeps a failed renewal visible.
+bl_reset();
+bl_stub_http(bl_routes());
+$admin->process_action('ig_connect', ['ig_token' => 'tok']);
+BioLinks_DB::set_config('ig_token_saved_at', (string) (time() - 55 * DAY_IN_SECONDS));
+BioLinks_DB::set_config('ig_token_expires', (string) (time() + 5 * DAY_IN_SECONDS));
+bl_stub_http(bl_routes([BL_IG . 'refresh_access_token?' => static fn(): array => ['code' => 500, 'body' => '<html>down</html>']]));
+BioLinks_Sync::cron_tick();
+bl_assert(str_contains(BioLinks_DB::get_config('ig_last_error'), 'could not be renewed'), 'cron records a failed renewal');
+bl_assert_same('synced', $admin->process_action('ig_sync', []), 'Sync now still syncs when the renewal fails');
+bl_assert(str_contains(BioLinks_DB::get_config('ig_last_error'), 'could not be renewed'), 'Sync now keeps a failed renewal visible');
+bl_assert_same(true, BioLinks_Sync::token_needs_attention(), 'a failed renewal still needs attention after Sync now');
+bl_stub_http(bl_routes([BL_IG . 'refresh_access_token?' => static fn(): array => bl_json(['access_token' => 'renewed', 'expires_in' => 5184000])]));
+bl_assert_same('synced', $admin->process_action('ig_sync', []), 'Sync now with a renewal due');
+bl_assert_same('renewed', BioLinks_DB::get_config('ig_token'), 'Sync now renews a token close to expiry');
+bl_assert_same('', BioLinks_DB::get_config('ig_last_error'), 'a renewal by Sync now clears the warning');
+bl_assert_same(false, BioLinks_Sync::token_needs_attention(), 'no attention needed after Sync now renewed the token');
+
+// Saving a post link: limits and honest notices.
+$b = bl_media_id('b');
+$saved = $admin->process_action('ig_save_link', ['media_id' => (string) $b, 'link_url' => 'https://wombatnet.co.nz/plans', 'label' => '']);
+bl_assert_same('link_saved', $saved, 'a link on an imported post is saved');
+$too_long = 'https://wombatnet.co.nz/?q=' . str_repeat('a', 500);
+bl_assert_same('url_too_long', $admin->process_action('ig_save_link', ['media_id' => (string) $b, 'link_url' => $too_long, 'label' => '']), 'a URL longer than the column is refused');
+bl_assert_same('https://wombatnet.co.nz/plans', BioLinks_DB::get_ig_media($b)->link_url, 'a refused URL leaves the saved one in place');
+$html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram', 'ig_notice' => 'url_too_long'], [$admin, 'render_tab']);
+bl_assert(str_contains($html, 'That web address is too long.'), 'a refused long URL says so');
+
+BioLinks_DB::set_config('show_post_grid', '0');
+bl_assert_same('link_saved_grid_off', $admin->process_action('ig_save_link', ['media_id' => (string) $b, 'link_url' => 'https://wombatnet.co.nz/plans', 'label' => '']), 'saving with the grid off says so');
+$html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram', 'ig_notice' => 'link_saved_grid_off'], [$admin, 'render_tab']);
+bl_assert(str_contains($html, 'post grid is turned off'), 'the grid-off notice explains why the post is not shown');
+BioLinks_DB::set_config('show_post_grid', '1');
+
+BioLinks_DB::upsert_ig_media([
+    'ig_id' => 'flagged', 'caption' => 'Flagged', 'media_type' => 'IMAGE', 'image_url' => '',
+    'permalink' => 'https://www.instagram.com/p/flagged/', 'posted_at' => '2026-11-29 00:00:00',
+]);
+$GLOBALS['bl_requests'] = [];
+bl_assert_same('no_image', $admin->process_action('ig_save_link', ['media_id' => (string) bl_media_id('flagged'), 'link_url' => 'https://wombatnet.co.nz/', 'label' => '']), 'a post Instagram sent without an image is saved as no_image');
+bl_assert_same([], $GLOBALS['bl_requests'], 'no download is tried without an image url');
+$html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram', 'ig_notice' => 'no_image'], [$admin, 'render_tab']);
+bl_assert(str_contains($html, 'Instagram sent no image for this post, so it cannot show on your page.'), 'the no_image notice does not promise a sync will fix it');
+
+$html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram', 'ig_edit' => (string) $b], [$admin, 'render_tab']);
+bl_assert(str_contains($html, 'its click history is deleted'), 'removing a link warns that its clicks go too');
+bl_assert(str_contains($html, 'about 15 characters fit'), 'the label field says how much fits on a tile');
+
+// The Page tab cannot turn a post link into a button.
+$post_link = (int) BioLinks_DB::get_ig_media($b)->link_id;
+$cookie = bl_admin_cookie_header();
+$response = bl_http('POST', '/wp-admin/admin.php?page=biolinks', [
+    'bl_action' => 'save_link',
+    'bl_link_nonce' => wp_create_nonce('biolinks_save_link'),
+    'link_id' => (string) $post_link,
+    'link_name' => 'Hijacked',
+    'link_url' => 'https://wombatnet.co.nz/other',
+    'link_type' => 'link',
+], ['Cookie' => $cookie]);
+bl_assert_same('post', BioLinks_DB::get_link($post_link)->link_type, 'the Page tab form does not rewrite a post link');
+bl_assert_same('https://wombatnet.co.nz/plans', BioLinks_DB::get_link($post_link)->link_url, 'the Page tab form leaves the post link URL alone');
+bl_assert(bl_public_by_link($post_link) !== null, 'the post stays in the public grid');
+$response = bl_http('GET', '/wp-admin/admin.php?page=biolinks&tab=page&edit=' . $post_link, [], ['Cookie' => $cookie]);
+bl_assert_same(200, $response['code'], 'the Page tab loads with a post link id');
+bl_assert(!str_contains($response['body'], 'id="bl-link-id" value="' . $post_link . '"') && str_contains($response['body'], 'id="bl-link-id" value="0"'), 'the Page tab does not load a post link into its form');
 
 bl_done();

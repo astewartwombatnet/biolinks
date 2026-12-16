@@ -34,4 +34,5 @@ $wpdb->query("DROP TABLE IF EXISTS {$biolinks_links_table}"); // phpcs:ignore Wo
 $wpdb->query("DROP TABLE IF EXISTS {$biolinks_config_table}"); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
 delete_option('biolinks_schema_version');
+delete_option('biolinks_ig_import_lock');
 wp_clear_scheduled_hook('biolinks_ig_sync');
