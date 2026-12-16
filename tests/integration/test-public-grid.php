@@ -49,6 +49,26 @@ function bl_xpath(string $html): DOMXPath
     return new DOMXPath($document);
 }
 
+function bl_css_declarations(string $css, string $selector): array
+{
+    $css = (string) preg_replace('#/\*.*?\*/#s', '', $css);
+    $declarations = [];
+    preg_match_all('/([^{}]+)\{([^{}]*)\}/', $css, $rules, PREG_SET_ORDER);
+    foreach ($rules as $rule) {
+        $selectors = array_map(static fn($s) => (string) preg_replace('/\s+/', ' ', trim($s)), explode(',', $rule[1]));
+        if (!in_array($selector, $selectors, true)) {
+            continue;
+        }
+        foreach (explode(';', $rule[2]) as $declaration) {
+            $parts = explode(':', $declaration, 2);
+            if (count($parts) === 2) {
+                $declarations[strtolower(trim($parts[0]))] = strtolower(trim($parts[1]));
+            }
+        }
+    }
+    return $declarations;
+}
+
 function bl_post_anchors(string $html): array
 {
     $anchors = [];
@@ -235,5 +255,26 @@ bl_http('POST', '/wp-admin/admin.php?page=biolinks&tab=appearance', [
 ], ['Cookie' => $cookie]);
 bl_assert_same('1', BioLinks_DB::get_config('show_buttons'), 'ticking Show buttons saves 1');
 bl_assert_same('1', BioLinks_DB::get_config('show_post_grid'), 'ticking Show Instagram post grid saves 1');
+
+$common_css = (string) file_get_contents(BIOLINKS_PATH . 'templates/common.css');
+$focus = bl_css_declarations($common_css, '.biolinks-post:focus-visible');
+bl_assert(str_contains($focus['outline'] ?? '', 'var(--accent)'), 'a focused tile gets an accent outline');
+bl_assert(str_contains($focus['box-shadow'] ?? '', '#fff'), 'a focused tile gets a white inner ring, visible where the accent matches the page');
+bl_assert(($focus['z-index'] ?? '') === '1', 'a focused tile paints its ring above the neighbouring tiles');
+$accent_backgrounds = [];
+foreach (glob(BIOLINKS_PATH . 'templates/*.css') as $file) {
+    $template = basename($file, '.css');
+    if ($template === 'common') {
+        continue;
+    }
+    $body = bl_css_declarations((string) file_get_contents($file), 'body');
+    if (str_contains($body['background'] ?? '', 'var(--accent)')) {
+        $accent_backgrounds[] = $template;
+        $override = bl_css_declarations($common_css, ".biolinks-template-$template .biolinks-post:focus-visible");
+        bl_assert_same('#fff', $override['outline-color'] ?? null, "the focus outline is white on the $template template, whose page background is the accent");
+    }
+}
+sort($accent_backgrounds);
+bl_assert_same(['colorful', 'minimal'], $accent_backgrounds, 'the templates with an accent page background are detected');
 
 bl_done();
