@@ -97,6 +97,10 @@ jobs:
         with:
           build-dir: './build/biolinks'
           slug: biolinks
+          # plugin_updater flags the "Update URI: false" header, which this
+          # private WombatNET fork must keep so WordPress.org never offers the
+          # upstream plugin as an update over it.
+          exclude-checks: plugin_updater
           # The DirectDatabaseQuery and InterpolatedNotPrepared warnings are
           # structural: the 5.9 floor rules out prepared %i placeholders.
           ignore-warnings: true

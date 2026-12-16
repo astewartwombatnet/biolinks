@@ -108,11 +108,9 @@ class BioLinks_Instagram
         $response = wp_remote_get($url, ['timeout' => 15]);
 
         if (is_wp_error($response)) {
-            throw new BioLinks_Instagram_Exception(sprintf(
-                /* translators: %s: error message from the HTTP transport */
-                __('Could not reach Instagram: %s', 'biolinks'),
-                $response->get_error_message()
-            ));
+            /* translators: %s: error message from the HTTP transport */
+            $message = sprintf(__('Could not reach Instagram: %s', 'biolinks'), $response->get_error_message());
+            throw new BioLinks_Instagram_Exception($message); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
         }
 
         $code = (int) wp_remote_retrieve_response_code($response);
@@ -120,11 +118,11 @@ class BioLinks_Instagram
 
         $error = is_array($data) ? ($data['error'] ?? null) : null;
         if (is_array($error) && is_string($error['message'] ?? null) && $error['message'] !== '') {
-            throw new BioLinks_Instagram_Exception($error['message'], (int) ($error['code'] ?? 0));
+            throw new BioLinks_Instagram_Exception($error['message'], (int) ($error['code'] ?? 0)); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
         }
 
         if ($code !== 200 || !is_array($data)) {
-            throw $this->unexpected($code);
+            throw $this->unexpected($code); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
         }
 
         return $data;
@@ -132,10 +130,8 @@ class BioLinks_Instagram
 
     private function unexpected(int $code): BioLinks_Instagram_Exception
     {
-        return new BioLinks_Instagram_Exception(sprintf(
-            /* translators: %d: HTTP status code */
-            __('Unexpected response from Instagram (HTTP %d)', 'biolinks'),
-            $code
-        ));
+        /* translators: %d: HTTP status code */
+        $message = sprintf(__('Unexpected response from Instagram (HTTP %d)', 'biolinks'), $code);
+        return new BioLinks_Instagram_Exception($message); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
     }
 }

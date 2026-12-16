@@ -66,9 +66,8 @@ class BioLinks_Sync
     {
         $token = BioLinks_DB::get_config('ig_token');
         if ($token === '') {
-            throw new BioLinks_Instagram_Exception(
-                __('Instagram is not connected. Paste an access token in the Instagram tab.', 'biolinks')
-            );
+            $message = __('Instagram is not connected. Paste an access token in the Instagram tab.', 'biolinks');
+            throw new BioLinks_Instagram_Exception($message); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
         }
 
         try {

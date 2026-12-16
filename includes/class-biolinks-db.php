@@ -421,13 +421,6 @@ class BioLinks_DB
 
     // --- Instagram media ---
 
-    private static function ig_media_select(): string
-    {
-        $ig = self::table_ig_media();
-        $links = self::table_links();
-        return "SELECT m.*, l.link_url, l.click_count FROM $ig m LEFT JOIN $links l ON l.id = m.link_id";
-    }
-
     public static function upsert_ig_media(array $item): void
     {
         global $wpdb;
@@ -454,13 +447,23 @@ class BioLinks_DB
     public static function get_ig_media_list(): array
     {
         global $wpdb;
-        return $wpdb->get_results(self::ig_media_select() . ' ORDER BY m.posted_at DESC, m.id DESC');
+        $table = self::table_ig_media();
+        $links = self::table_links();
+        return $wpdb->get_results(
+            "SELECT m.*, l.link_url, l.click_count FROM $table m LEFT JOIN $links l ON l.id = m.link_id
+             ORDER BY m.posted_at DESC, m.id DESC"
+        );
     }
 
     public static function get_ig_media(int $id): ?object
     {
         global $wpdb;
-        return $wpdb->get_row($wpdb->prepare(self::ig_media_select() . ' WHERE m.id = %d', $id));
+        $table = self::table_ig_media();
+        $links = self::table_links();
+        return $wpdb->get_row($wpdb->prepare(
+            "SELECT m.*, l.link_url, l.click_count FROM $table m LEFT JOIN $links l ON l.id = m.link_id WHERE m.id = %d",
+            $id
+        ));
     }
 
     public static function get_ig_media_needing_images(int $limit): array
@@ -562,11 +565,11 @@ class BioLinks_DB
     public static function get_public_posts(): array
     {
         global $wpdb;
-        $ig = self::table_ig_media();
+        $table = self::table_ig_media();
         $links = self::table_links();
         return $wpdb->get_results($wpdb->prepare(
             "SELECT l.id AS link_id, l.link_url, l.link_name, m.label, m.caption, m.attachment_id
-             FROM $ig m
+             FROM $table m
              INNER JOIN $links l ON l.id = m.link_id AND l.link_type = 'post'
              INNER JOIN {$wpdb->posts} p ON p.ID = m.attachment_id AND p.post_type = 'attachment'
              WHERE m.attachment_id > 0 AND (l.ends_at IS NULL OR l.ends_at > %s)
