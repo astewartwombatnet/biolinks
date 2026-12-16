@@ -220,6 +220,15 @@ foreach (BioLinks_DB::get_clicks_per_link(30) as $row) {
     $per_link[(int) $row->id] = (int) $row->clicks;
 }
 bl_assert_same(1, $per_link[$old_link] ?? null, 'the Stats tab counts the post click');
+$names = [];
+foreach (BioLinks_DB::get_clicks_per_link(30) as $row) {
+    $names[(int) $row->id] = $row->link_name;
+}
+bl_assert_same(
+    'Instagram post of ' . wp_date(get_option('date_format'), strtotime('2026-12-01 00:00:00 UTC')) . ': ' . BioLinks_DB::get_link($old_link)->link_name,
+    $names[$old_link] ?? null,
+    'the Stats tab marks a post link and names its date'
+);
 
 // Scheduling works for post tiles as it does for buttons: front.js reads data-start and data-end.
 $scheduled = BioLinks_DB::get_link($old_link);
@@ -246,6 +255,13 @@ $cookie = bl_admin_cookie_header();
 $response = bl_http('GET', '/wp-admin/admin.php?page=biolinks&tab=appearance', [], ['Cookie' => $cookie]);
 bl_assert(str_contains($response['body'], 'Show buttons'), 'the Appearance tab offers Show buttons');
 bl_assert(str_contains($response['body'], 'Show Instagram post grid'), 'the Appearance tab offers Show Instagram post grid');
+bl_assert(!str_contains($response['body'], 'are both off'), 'no layout warning while something is shown');
+BioLinks_DB::set_config('show_buttons', '0');
+BioLinks_DB::set_config('show_post_grid', '0');
+$both_off = bl_http('GET', '/wp-admin/admin.php?page=biolinks&tab=appearance', [], ['Cookie' => $cookie]);
+bl_assert(str_contains($both_off['body'], 'Buttons and the post grid are both off'), 'the Appearance tab warns when buttons and grid are both off');
+BioLinks_DB::set_config('show_buttons', '1');
+BioLinks_DB::set_config('show_post_grid', '1');
 $checkboxes = bl_xpath($response['body']);
 foreach (['show_buttons', 'show_post_grid'] as $name) {
     $box = $checkboxes->query('//input[@type="checkbox"][@name="' . $name . '"]')->item(0);

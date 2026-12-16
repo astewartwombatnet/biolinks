@@ -415,6 +415,9 @@ class BioLinks_Admin
                                     <?php esc_html_e('Show Instagram post grid', 'biolinks'); ?>
                                 </label>
                                 <p class="description"><?php esc_html_e('The grid shows the Instagram posts you linked in the Instagram tab, below the buttons.', 'biolinks'); ?></p>
+                                <?php if (($config['show_buttons'] ?? '1') === '0' && ($config['show_post_grid'] ?? '1') === '0'): ?>
+                                    <div class="notice notice-warning inline"><p><?php esc_html_e('Buttons and the post grid are both off, so your page shows only its header and social icons.', 'biolinks'); ?></p></div>
+                                <?php endif; ?>
                             </fieldset>
                         </td>
                     </tr>

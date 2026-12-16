@@ -703,15 +703,30 @@ class BioLinks_DB
         global $wpdb;
         $links = self::table_links();
         $logs = self::table_logs();
-        return $wpdb->get_results($wpdb->prepare(
-            "SELECT t.id, t.link_name, COUNT(l.id) as clicks
+        $table = self::table_ig_media();
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT t.id, t.link_name, t.link_type, MAX(m.posted_at) AS posted_at, COUNT(l.id) as clicks
              FROM $links t
              LEFT JOIN $logs l ON l.link_id = t.id AND l.clicked_at >= %s
+             LEFT JOIN $table m ON m.link_id = t.id
              WHERE t.link_type IN ('link', 'post')
-             GROUP BY t.id, t.link_name
+             GROUP BY t.id, t.link_name, t.link_type
              ORDER BY clicks DESC",
             self::since($days)
         ));
+
+        foreach ($rows as $row) {
+            if ($row->link_type === 'post') {
+                $row->link_name = sprintf(
+                    /* translators: 1: date the Instagram post was published, 2: its label or caption */
+                    __('Instagram post of %1$s: %2$s', 'biolinks'),
+                    $row->posted_at ? wp_date(get_option('date_format'), (int) strtotime($row->posted_at . ' UTC')) : '?',
+                    $row->link_name
+                );
+            }
+        }
+
+        return $rows;
     }
 
     public static function get_sources(int $days = 30): array
