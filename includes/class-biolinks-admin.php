@@ -9,8 +9,11 @@ class BioLinks_Admin
 {
     private const SUPPORT_MIN_CLICKS = 25;
 
-    public function __construct()
+    private BioLinks_Posts_Admin $posts_admin;
+
+    public function __construct(BioLinks_Posts_Admin $posts_admin)
     {
+        $this->posts_admin = $posts_admin;
         add_action('admin_menu', [$this, 'add_menu']);
         add_action('load-toplevel_page_biolinks', [$this, 'handle_form_submit']);
         add_action('admin_enqueue_scripts', [$this, 'enqueue_assets']);
@@ -132,6 +135,7 @@ class BioLinks_Admin
             <nav class="nav-tab-wrapper">
                 <a href="?page=biolinks&tab=page" class="nav-tab <?php echo $tab === 'page' ? 'nav-tab-active' : ''; ?>"><?php esc_html_e('My page', 'biolinks'); ?></a>
                 <a href="?page=biolinks&tab=appearance" class="nav-tab <?php echo $tab === 'appearance' ? 'nav-tab-active' : ''; ?>"><?php esc_html_e('Appearance', 'biolinks'); ?></a>
+                <a href="?page=biolinks&tab=instagram" class="nav-tab <?php echo $tab === 'instagram' ? 'nav-tab-active' : ''; ?>"><?php esc_html_e('Instagram', 'biolinks'); ?></a>
                 <a href="?page=biolinks&tab=stats" class="nav-tab <?php echo $tab === 'stats' ? 'nav-tab-active' : ''; ?>"><?php esc_html_e('Statistics', 'biolinks'); ?></a>
             </nav>
 
@@ -139,6 +143,8 @@ class BioLinks_Admin
                 <?php $this->render_tab_page($config, $links, $editing, $socials, $can_import); ?>
             <?php elseif ($tab === 'appearance'): ?>
                 <?php $this->render_tab_appearance($config); ?>
+            <?php elseif ($tab === 'instagram'): ?>
+                <?php $this->posts_admin->render_tab(); ?>
             <?php elseif ($tab === 'stats'): ?>
                 <?php $this->render_tab_stats($stats, $clicks_per_link, $sources); ?>
             <?php endif; ?>

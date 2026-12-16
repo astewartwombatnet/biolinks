@@ -150,7 +150,15 @@ function bl_jpeg_response(): callable
 function bl_http(string $method, string $path, array $form = [], array $headers = []): array
 {
     $curl = curl_init(untrailingslashit(home_url()) . $path);
+    $response_headers = [];
     curl_setopt_array($curl, [
+        CURLOPT_HEADERFUNCTION => static function ($curl, string $line) use (&$response_headers): int {
+            $parts = explode(':', $line, 2);
+            if (count($parts) === 2) {
+                $response_headers[strtolower(trim($parts[0]))] = trim($parts[1]);
+            }
+            return strlen($line);
+        },
         CURLOPT_CUSTOMREQUEST => strtoupper($method),
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_PROXY => '',
@@ -173,7 +181,7 @@ function bl_http(string $method, string $path, array $form = [], array $headers 
 
     if ($body === false) {
         bl_assert(false, "bench HTTP $method $path failed: $error");
-        return ['code' => 0, 'body' => ''];
+        return ['code' => 0, 'body' => '', 'headers' => []];
     }
-    return ['code' => $code, 'body' => (string) $body];
+    return ['code' => $code, 'body' => (string) $body, 'headers' => $response_headers];
 }

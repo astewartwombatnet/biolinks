@@ -29,6 +29,7 @@ require_once BIOLINKS_PATH . 'includes/icons.php';
 require_once BIOLINKS_PATH . 'includes/class-biolinks-db.php';
 require_once BIOLINKS_PATH . 'includes/class-biolinks-instagram.php';
 require_once BIOLINKS_PATH . 'includes/class-biolinks-sync.php';
+require_once BIOLINKS_PATH . 'includes/class-biolinks-posts-admin.php';
 require_once BIOLINKS_PATH . 'includes/class-biolinks-admin.php';
 require_once BIOLINKS_PATH . 'includes/class-biolinks-dashboard.php';
 require_once BIOLINKS_PATH . 'includes/class-biolinks-front.php';
@@ -47,7 +48,7 @@ add_action('init', [BioLinks_DB::class, 'maybe_upgrade'], 1);
 add_action(BioLinks_Sync::CRON_HOOK, [BioLinks_Sync::class, 'cron_tick']);
 
 if (is_admin()) {
-    new BioLinks_Admin();
+    new BioLinks_Admin(new BioLinks_Posts_Admin());
     new BioLinks_Dashboard();
 }
 
