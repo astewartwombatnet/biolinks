@@ -101,6 +101,7 @@ In the Appearance tab, enable the newsletter form and paste the form action URL 
 
 = 1.3.0 =
 * New: Instagram post grid: link Instagram posts from WordPress and show them as a grid on the page.
+* Removed: the upstream support banner that asked for a WordPress.org review on the BioLinks admin page. The opt-in footer credit stays in the Appearance tab.
 
 = 1.2.0 =
 * Fix: click tracking silently stopped working once a page cache kept the BioLinks page longer than a day, because the security token embedded in the page expired. Tracking no longer depends on it, and requests coming from another site are rejected.

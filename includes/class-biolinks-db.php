@@ -151,7 +151,6 @@ class BioLinks_DB
             'accent_color' => '#0a7286',
             'socials' => '{}',
             'show_credit' => '0',
-            'activated_at' => (string) time(),
             'utm_enabled' => '0',
             'utm_source' => 'biolinks',
             'utm_medium' => 'link_in_bio',
