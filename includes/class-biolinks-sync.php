@@ -193,7 +193,10 @@ class BioLinks_Sync
             return 0;
         }
 
-        $attachment_id = media_handle_sideload(['name' => 'instagram-' . $media->ig_id . '.jpg', 'tmp_name' => $tmp], 0);
+        // Attached to the BioLinks page so "unattached media" clean-ups leave the grid images alone.
+        $parent = (int) BioLinks_DB::get_config('page_id');
+        $file = ['name' => 'instagram-' . $media->ig_id . '.jpg', 'tmp_name' => $tmp];
+        $attachment_id = media_handle_sideload($file, $parent > 0 && get_post($parent) !== null ? $parent : 0);
         if (is_wp_error($attachment_id)) {
             wp_delete_file($tmp);
             BioLinks_DB::mark_ig_media_image_failed((int) $media->id);

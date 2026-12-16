@@ -549,6 +549,19 @@ BioLinks_DB::upsert_ig_media([
 BioLinks_DB::attach_link_to_ig_media((int) bl_row('blank')->id, 'https://wombatnet.co.nz/', '');
 bl_assert_same(1, BioLinks_DB::count_hidden_linked_posts(), 'a linked post without any image is counted as hidden');
 
+// Imported images are attached to the BioLinks page, so unattached-media clean-ups skip them.
+bl_reset();
+BioLinks_DB::ensure_page();
+bl_assert((int) BioLinks_DB::get_config('page_id') > 0, 'the bench has a BioLinks page');
+BioLinks_DB::set_config('ig_token', 'tok');
+bl_stub_http(bl_routes($small_feed));
+(new BioLinks_Sync())->run();
+bl_assert_same(
+    (int) BioLinks_DB::get_config('page_id'),
+    (int) get_post((int) bl_row('a')->attachment_id)?->post_parent,
+    'an imported image is attached to the BioLinks page'
+);
+
 // Only https images on Instagram's CDN are downloaded.
 bl_reset();
 foreach (['http://scontent.cdninstagram.com/x.jpg', 'https://evil.example/x.jpg', 'https://cdninstagram.com.evil.example/x.jpg', 'https://scontent.cdninstagram.com:8080/x.jpg', 'ftp://scontent.cdninstagram.com/x.jpg'] as $n => $url) {
