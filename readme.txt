@@ -4,7 +4,7 @@ Tags: link in bio, linktree, social links, bio page, click tracking
 Requires at least: 5.9
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -96,6 +96,9 @@ In the Appearance tab, enable the newsletter form and paste the form action URL 
 
 == Changelog ==
 
+= 1.3.0 =
+* New: Instagram post grid: link Instagram posts from WordPress and show them as a grid on the page.
+
 = 1.2.0 =
 * Fix: click tracking silently stopped working once a page cache kept the BioLinks page longer than a day, because the security token embedded in the page expired. Tracking no longer depends on it, and requests coming from another site are rejected.
 * New: page views, click-through rate per link and traffic sources (Instagram, TikTok, Facebook, LinkedIn, search engines...) in the Statistics tab. Existing clicks are classified retroactively.
@@ -179,6 +182,9 @@ In the Appearance tab, enable the newsletter form and paste the form action URL 
 * Import from Click Tracker plugin
 
 == Upgrade Notice ==
+
+= 1.3.0 =
+Adds the Instagram post grid: link Instagram posts from WordPress and show them as a grid on the page.
 
 = 1.2.0 =
 Fixes click tracking on cached pages, adds page views, click-through rate, traffic sources, scheduled and highlighted links, section titles and link previews.

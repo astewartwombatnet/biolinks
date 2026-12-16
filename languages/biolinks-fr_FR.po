@@ -379,7 +379,7 @@ msgstr "Plus tard"
 
 #. Plugin Name of the plugin
 #: biolinks.php
-msgid "BioLinks"
+msgid "BioLinks (WombatNET)"
 msgstr ""
 
 #. Plugin URI of the plugin

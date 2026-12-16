@@ -1,0 +1,14 @@
+{
+    "name": "wombatnet/biolinks-bench",
+    "description": "Local WordPress bench for the BioLinks integration tests.",
+    "type": "project",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "johnpbloch/wordpress-core": ">=6.0",
+        "wp-cli/wp-cli-bundle": "^2.11"
+    },
+    "config": {
+        "allow-plugins": false,
+        "sort-packages": true
+    }
+}

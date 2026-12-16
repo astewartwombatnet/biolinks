@@ -2,10 +2,10 @@
 declare(strict_types=1);
 
 /**
- * Plugin Name: BioLinks
+ * Plugin Name: BioLinks (WombatNET)
  * Plugin URI: https://github.com/JeremieSamson/biolinks
  * Description: Self-hosted link in bio page with 5 templates, click tracking, and analytics.
- * Version: 1.2.0
+ * Version: 1.3.0
  * Author: Jérémie Samson
  * Author URI: https://nomadesurrails.fr
  * License: GPLv2 or later
@@ -14,13 +14,14 @@ declare(strict_types=1);
  * Domain Path: /languages
  * Requires at least: 5.9
  * Requires PHP: 8.0
+ * Update URI: false
  */
 
 if (!defined('ABSPATH')) {
     exit;
 }
 
-define('BIOLINKS_VERSION', '1.2.0');
+define('BIOLINKS_VERSION', '1.3.0');
 define('BIOLINKS_PATH', plugin_dir_path(__FILE__));
 define('BIOLINKS_URL', plugin_dir_url(__FILE__));
 
