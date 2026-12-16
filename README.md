@@ -39,6 +39,39 @@ No third-party accounts. No subscriptions. No limits. Just a free, open-source p
 4. Activate the plugin. Your page is created automatically at `/links/`
 5. Go to **BioLinks** in the admin menu to configure your links, photo, and template
 
+## WombatNET fork
+
+This repository is WombatNET's fork of BioLinks. It adds an Instagram post grid to the link in bio page.
+
+### The Instagram tab
+
+**BioLinks > Instagram** lists the latest Instagram posts. Click a post to give it a link URL and an optional label. Linked posts show on the public page as a grid of square tiles below the buttons, and each tile opens its own link. Posts without a link stay off the page. Clicks on a tile count in the Stats tab like any other link.
+
+- The sync reads the latest 50 posts, twice a day and whenever you click **Sync now**.
+- The sync runs on your server and is the only part of the plugin that contacts an outside service (`graph.instagram.com`, plus the post image downloads). Post images are copied into the media library, so the public page never loads anything from Instagram. A linked post whose image is not in the media library yet stays hidden until the next sync imports it.
+- A post deleted on Instagram stays on the page until you remove its link. The tab marks it "Not on Instagram any more".
+- The **Appearance** tab has a "Show buttons" and a "Show Instagram post grid" toggle.
+
+### One-off Meta setup
+
+1. Make sure the Instagram account is a Business or Creator account.
+2. In the Meta App Dashboard, create an app and add the "Instagram API with Instagram Login" product.
+3. Under "Generate access tokens", add the Instagram account and generate a token.
+4. Paste the token in **BioLinks > Instagram** and click **Connect**. Stray spaces are trimmed. A token Instagram refuses is not stored, and the tab shows Instagram's reason.
+
+### Token renewal and the warning
+
+The token lasts 60 days and renews itself: the twice daily sync refreshes it once it is at least a day old and expires within 30 days. The Instagram tab shows when the token expires and when the last sync ran.
+
+A "BioLinks Instagram" warning appears across the admin when the last sync failed or the token expires within 7 days. The page itself keeps showing the posts it already has, but new posts stop arriving.
+
+- **A sync failed:** the warning gives the reason. If Instagram rejected the token (expired, revoked, or the Instagram password changed), click **Disconnect** in the Instagram tab, generate a new token in the Meta App Dashboard and connect again. Stored posts and their links are kept.
+- **The token expires soon:** the automatic renewal has not run. It only runs in the scheduled sync, so check that the site's scheduled tasks run (WP-Cron needs site visits, or a real cron job calling `wp-cron.php`). To fix it straight away, disconnect and connect again with a new token.
+
+### Updates
+
+The plugin header sets `Update URI: false`, so WordPress never offers the WordPress.org BioLinks update over this fork and never overwrites it. Update the fork by installing a new build of this repository by hand.
+
 ---
 
 ## Screenshots
