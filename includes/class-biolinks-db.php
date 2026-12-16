@@ -8,6 +8,7 @@ if (!defined('ABSPATH')) {
 class BioLinks_DB
 {
     public const SCHEMA_VERSION = '4';
+    public const NO_IMAGE_RECHECK = DAY_IN_SECONDS;
 
     public const SOURCES = [
         'instagram',
@@ -471,12 +472,15 @@ class BioLinks_DB
     {
         global $wpdb;
         $table = self::table_ig_media();
+        // A linked post Instagram sent without an image is checked again once a day, in case its cover was changed.
         return $wpdb->get_results($wpdb->prepare(
             "SELECT m.* FROM $table m
              LEFT JOIN {$wpdb->posts} p ON p.ID = m.attachment_id AND p.post_type = 'attachment'
-             WHERE m.image_url <> '' AND (m.attachment_id = 0 OR p.ID IS NULL)
+             WHERE (m.attachment_id = 0 OR p.ID IS NULL)
+               AND (m.image_url <> '' OR (m.link_id > 0 AND (m.image_failed_at IS NULL OR m.image_failed_at < %s)))
              ORDER BY m.image_failed_at IS NOT NULL, m.image_failed_at ASC, (m.link_id > 0) DESC, m.posted_at DESC, m.id DESC
              LIMIT %d",
+            gmdate('Y-m-d H:i:s', time() - self::NO_IMAGE_RECHECK),
             $limit
         ));
     }
@@ -509,6 +513,19 @@ class BioLinks_DB
              INNER JOIN $links l ON l.id = m.link_id AND l.link_type = 'post'
              LEFT JOIN {$wpdb->posts} p ON p.ID = m.attachment_id AND p.post_type = 'attachment'
              WHERE p.ID IS NULL"
+        );
+    }
+
+    public static function count_linked_posts_without_image(): int
+    {
+        global $wpdb;
+        $table = self::table_ig_media();
+        $links = self::table_links();
+        return (int) $wpdb->get_var(
+            "SELECT COUNT(*) FROM $table m
+             INNER JOIN $links l ON l.id = m.link_id AND l.link_type = 'post'
+             LEFT JOIN {$wpdb->posts} p ON p.ID = m.attachment_id AND p.post_type = 'attachment'
+             WHERE p.ID IS NULL AND COALESCE(m.image_url, '') = ''"
         );
     }
 

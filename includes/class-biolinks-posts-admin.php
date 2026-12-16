@@ -76,7 +76,7 @@ class BioLinks_Posts_Admin
 
         $media = BioLinks_DB::get_ig_media($media_id);
         if (!$this->has_image($media)) {
-            if ((string) $media->image_url === '') {
+            if ($this->instagram_sent_no_image($media)) {
                 return 'no_image';
             }
             if ($this->sync->import_image($media) === 0) {
@@ -89,6 +89,11 @@ class BioLinks_Posts_Admin
     private function has_image(object $media): bool
     {
         return (int) $media->attachment_id > 0 && get_post_type((int) $media->attachment_id) === 'attachment';
+    }
+
+    private function instagram_sent_no_image(object $media): bool
+    {
+        return !$this->has_image($media) && (string) $media->image_url === '';
     }
 
     public function handle_request(): void
@@ -138,10 +143,7 @@ class BioLinks_Posts_Admin
         if (BioLinks_Sync::token_needs_attention()) {
             $messages[] = $this->attention_message();
         }
-        $hidden = $this->hidden_posts_message();
-        if ($hidden !== '') {
-            $messages[] = $hidden;
-        }
+        $messages = array_merge($messages, $this->hidden_posts_messages());
         if ($messages === []) {
             return;
         }
@@ -178,22 +180,41 @@ class BioLinks_Posts_Admin
         );
     }
 
-    private function hidden_posts_message(): string
+    private function hidden_posts_messages(): array
     {
-        $hidden = BioLinks_DB::count_hidden_linked_posts();
-        if ($hidden === 0) {
-            return '';
+        $no_image = BioLinks_DB::count_linked_posts_without_image();
+        $missing = BioLinks_DB::count_hidden_linked_posts() - $no_image;
+        $messages = [];
+        if ($missing > 0) {
+            $messages[] = sprintf(
+                /* translators: %s: number of linked Instagram posts missing from the public page */
+                _n(
+                    '%s linked post is not on your page because its image is missing from the media library. Sync now tries to copy it again.',
+                    '%s linked posts are not on your page because their images are missing from the media library. Sync now tries to copy them again.',
+                    $missing,
+                    'biolinks'
+                ),
+                number_format_i18n($missing)
+            );
         }
-        return sprintf(
-            /* translators: %s: number of linked Instagram posts missing from the public page */
-            _n(
-                '%s linked post is not on your page because its image is missing from the media library. Sync now tries to copy it again.',
-                '%s linked posts are not on your page because their images are missing from the media library. Sync now tries to copy them again.',
-                $hidden,
-                'biolinks'
-            ),
-            number_format_i18n($hidden)
-        );
+        if ($no_image > 0) {
+            $messages[] = sprintf(
+                /* translators: %s: number of linked Instagram posts that Instagram sent without an image */
+                _n(
+                    '%s linked post is not on your page because Instagram did not provide an image for it. Its tile in the Instagram tab says what you can do.',
+                    '%s linked posts are not on your page because Instagram did not provide images for them. Their tiles in the Instagram tab say what you can do.',
+                    $no_image,
+                    'biolinks'
+                ),
+                number_format_i18n($no_image)
+            );
+        }
+        return $messages;
+    }
+
+    private function no_image_advice(): string
+    {
+        return __('Instagram did not provide an image for this post, so it cannot appear on your page. If you can, change the post\'s cover on Instagram; BioLinks checks again at least once a day. Otherwise link a different post.', 'biolinks');
     }
 
     private function format_date(int $timestamp): string
@@ -219,8 +240,7 @@ class BioLinks_Posts_Admin
             $this->render_status(!in_array($notice, self::FAILURE_NOTICES, true));
         }
 
-        $hidden = $this->hidden_posts_message();
-        if ($hidden !== '') {
+        foreach ($this->hidden_posts_messages() as $hidden) {
             ?>
             <div class="notice notice-warning inline"><p><?php echo esc_html($hidden); ?></p></div>
             <?php
@@ -242,7 +262,7 @@ class BioLinks_Posts_Admin
             'link_saved' => ['success', __('Link saved. The post now shows on your page.', 'biolinks')],
             'link_saved_grid_off' => ['warning', __('Link saved. The Instagram post grid is turned off under Layout in the Appearance tab, so the post does not show on your page yet.', 'biolinks')],
             'image_pending' => ['warning', __('Link saved. The post image is not in the media library yet, so the post stays off your page until a sync imports it.', 'biolinks')],
-            'no_image' => ['warning', __('Link saved, but Instagram sent no image for this post, so it cannot show on your page. It will appear if a later sync receives one.', 'biolinks')],
+            'no_image' => ['warning', __('Link saved, but Instagram did not provide an image for this post, so it cannot appear on your page. If you can, change the post\'s cover on Instagram; BioLinks checks again at least once a day. Otherwise remove this link and link a different post.', 'biolinks')],
             'invalid_url' => ['error', __('Enter a full web address starting with http:// or https://.', 'biolinks')],
             'url_too_long' => ['error', __('That web address is too long. Use one under 500 characters.', 'biolinks')],
             'save_failed' => ['error', __('The link could not be saved. Try again.', 'biolinks')],
@@ -357,6 +377,9 @@ class BioLinks_Posts_Admin
             </div>
             <div class="bl-ig-edit-body">
                 <h2><?php echo $linked ? esc_html__('Edit post link', 'biolinks') : esc_html__('Link this post', 'biolinks'); ?></h2>
+                <?php if ($this->instagram_sent_no_image($media)): ?>
+                    <div class="notice notice-warning inline"><p><?php echo esc_html($this->no_image_advice()); ?></p></div>
+                <?php endif; ?>
                 <?php if ($caption !== ''): ?>
                     <p class="bl-ig-caption"><?php echo esc_html($caption); ?></p>
                 <?php endif; ?>
@@ -412,9 +435,13 @@ class BioLinks_Posts_Admin
                                         /* translators: %s: number of clicks on the post link */
                                         echo esc_html(sprintf(_n('Linked, %s click', 'Linked, %s clicks', $clicks, 'biolinks'), number_format_i18n($clicks)));
                                     ?></span>
-                                    <?php if (!$this->has_image($media)): ?>
+                                    <?php if ($this->instagram_sent_no_image($media)): ?>
+                                        <span class="bl-badge bl-badge-hidden"><?php esc_html_e('Not on your page: no image from Instagram', 'biolinks'); ?></span>
+                                    <?php elseif (!$this->has_image($media)): ?>
                                         <span class="bl-badge bl-badge-hidden"><?php esc_html_e('Not on your page: image missing', 'biolinks'); ?></span>
                                     <?php endif; ?>
+                                <?php elseif ($this->instagram_sent_no_image($media)): ?>
+                                    <span class="bl-badge bl-badge-ended"><?php esc_html_e('No image from Instagram', 'biolinks'); ?></span>
                                 <?php endif; ?>
                                 <?php if ((int) $media->on_instagram === 0): ?>
                                     <span class="bl-badge bl-badge-ended"><?php esc_html_e('Not on Instagram any more', 'biolinks'); ?></span>

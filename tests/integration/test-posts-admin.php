@@ -399,7 +399,33 @@ $GLOBALS['bl_requests'] = [];
 bl_assert_same('no_image', $admin->process_action('ig_save_link', ['media_id' => (string) bl_media_id('flagged'), 'link_url' => 'https://wombatnet.co.nz/', 'label' => '']), 'a post Instagram sent without an image is saved as no_image');
 bl_assert_same([], $GLOBALS['bl_requests'], 'no download is tried without an image url');
 $html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram', 'ig_notice' => 'no_image'], [$admin, 'render_tab']);
-bl_assert(str_contains($html, 'Instagram sent no image for this post, so it cannot show on your page.'), 'the no_image notice does not promise a sync will fix it');
+bl_assert(str_contains($html, 'Link saved, but Instagram did not provide an image for this post, so it cannot appear on your page.'), 'the no_image notice says Instagram sent no image');
+bl_assert(str_contains($html, 'change the post&#039;s cover on Instagram'), 'the no_image notice says the cover can be changed on Instagram');
+bl_assert(str_contains($html, 'remove this link and link a different post'), 'the no_image notice offers linking a different post');
+bl_assert(!str_contains($html, 'Sync now tries'), 'the no_image notice does not promise Sync now will fix it');
+
+// Posts Instagram sent without an image are named for what they are, not as a missing download.
+$flagged = bl_media_id('flagged');
+BioLinks_DB::upsert_ig_media([
+    'ig_id' => 'bare', 'caption' => 'Bare reel', 'media_type' => 'VIDEO', 'image_url' => '',
+    'permalink' => 'https://www.instagram.com/p/bare/', 'posted_at' => '2026-11-28 00:00:00',
+]);
+$html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram'], [$admin, 'render_tab']);
+bl_assert_same(1, substr_count($html, 'Not on your page: no image from Instagram'), 'a linked post without an image from Instagram says so on its tile');
+bl_assert_same(1, substr_count($html, '>No image from Instagram<'), 'an unlinked post without an image from Instagram is flagged before anyone links it');
+bl_assert_same(0, substr_count($html, 'Not on your page: image missing'), 'a post without an image from Instagram is not called a missing download');
+bl_assert(str_contains($html, '1 linked post is not on your page because Instagram did not provide an image for it.'), 'the tab counts linked posts Instagram sent without an image');
+bl_assert(!str_contains($html, 'because its image is missing'), 'a post without an image from Instagram is not counted as a failed copy');
+$notice = bl_with_get(['page' => 'biolinks', 'tab' => 'page'], [$admin, 'render_health_notice']);
+bl_assert(str_contains($notice, '1 linked post is not on your page because Instagram did not provide an image for it.'), 'the health notice names the cause');
+foreach ([$flagged => 'a linked', bl_media_id('bare') => 'an unlinked'] as $media_id => $kind) {
+    $panel = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram', 'ig_edit' => (string) $media_id], [$admin, 'render_tab']);
+    bl_assert(str_contains($panel, 'Instagram did not provide an image for this post, so it cannot appear on your page.'), "the edit panel of $kind post without an image explains why");
+    bl_assert(str_contains($panel, 'Otherwise link a different post.'), "the edit panel of $kind post without an image says what to do");
+}
+$panel = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram', 'ig_edit' => (string) $b], [$admin, 'render_tab']);
+bl_assert(!str_contains($panel, 'Instagram did not provide an image for this post'), 'the edit panel of a post with an image says nothing about it');
+$GLOBALS['wpdb']->delete(BioLinks_DB::table_ig_media(), ['ig_id' => 'bare']);
 
 $html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram', 'ig_edit' => (string) $b], [$admin, 'render_tab']);
 bl_assert(str_contains($html, 'its click history is deleted'), 'removing a link warns that its clicks go too');

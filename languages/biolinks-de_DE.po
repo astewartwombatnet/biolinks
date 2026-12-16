@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "POT-Creation-Date: 2026-04-20 00:00+0000\n"
-"PO-Revision-Date: 2026-12-16T12:39:09+00:00\n"
+"PO-Revision-Date: 2026-12-16T13:02:28+00:00\n"
 "Language: de_DE\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
@@ -202,7 +202,7 @@ msgid "Add"
 msgstr "Hinzufügen"
 
 #: includes/class-biolinks-admin.php:310
-#: includes/class-biolinks-posts-admin.php:380
+#: includes/class-biolinks-posts-admin.php:403
 msgid "Cancel"
 msgstr "Abbrechen"
 
@@ -530,7 +530,7 @@ msgstr "Vielleicht später"
 #: includes/class-biolinks-admin.php:949
 #: includes/class-biolinks-admin.php:965
 #: includes/class-biolinks-admin.php:978
-#: includes/class-biolinks-posts-admin.php:105
+#: includes/class-biolinks-posts-admin.php:110
 msgid "Access denied"
 msgstr "Zugriff verweigert"
 
@@ -542,7 +542,7 @@ msgstr "Zugriff verweigert"
 #: includes/class-biolinks-admin.php:918
 #: includes/class-biolinks-admin.php:928
 #: includes/class-biolinks-admin.php:937
-#: includes/class-biolinks-posts-admin.php:108
+#: includes/class-biolinks-posts-admin.php:113
 msgid "Invalid nonce"
 msgstr "Ungültiges Nonce"
 
@@ -598,13 +598,13 @@ msgstr "%s Klick"
 msgid "%s clicks"
 msgstr "%s Klicks"
 
-#: includes/class-biolinks-db.php:581
+#: includes/class-biolinks-db.php:598
 #: templates/page.php:157
 msgid "Instagram post"
 msgstr ""
 
 #. translators: 1: date the Instagram post was published, 2: its label or caption
-#: includes/class-biolinks-db.php:722
+#: includes/class-biolinks-db.php:739
 #, php-format
 msgid "Instagram post of %1$s: %2$s"
 msgstr ""
@@ -621,221 +621,241 @@ msgstr ""
 msgid "Unexpected response from Instagram (HTTP %d)"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:152
+#: includes/class-biolinks-posts-admin.php:154
 msgid "BioLinks Instagram:"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:154
+#: includes/class-biolinks-posts-admin.php:156
 msgid "Open the Instagram tab"
 msgstr ""
 
 #. translators: %s: date the Instagram access token expires
-#: includes/class-biolinks-posts-admin.php:170
+#: includes/class-biolinks-posts-admin.php:172
 #, php-format
 msgid "The Instagram access token expires on %s. Press Sync now in the Instagram tab to renew it, or paste a new token under \"Replace access token\"."
 msgstr ""
 
 #. translators: %s: time since the last successful sync, for example "3 days"
-#: includes/class-biolinks-posts-admin.php:176
+#: includes/class-biolinks-posts-admin.php:178
 #, php-format
 msgid "Instagram posts have not synced for %s. Press Sync now in the Instagram tab."
 msgstr ""
 
 #. translators: %s: number of linked Instagram posts missing from the public page
-#: includes/class-biolinks-posts-admin.php:189
+#: includes/class-biolinks-posts-admin.php:191
 #, php-format
 msgid "%s linked post is not on your page because its image is missing from the media library. Sync now tries to copy it again."
 msgid_plural "%s linked posts are not on your page because their images are missing from the media library. Sync now tries to copy them again."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-biolinks-posts-admin.php:239
+#. translators: %s: number of linked Instagram posts that Instagram sent without an image
+#: includes/class-biolinks-posts-admin.php:203
+#, php-format
+msgid "%s linked post is not on your page because Instagram did not provide an image for it. Its tile in the Instagram tab says what you can do."
+msgid_plural "%s linked posts are not on your page because Instagram did not provide images for them. Their tiles in the Instagram tab say what you can do."
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/class-biolinks-posts-admin.php:217
+msgid "Instagram did not provide an image for this post, so it cannot appear on your page. If you can, change the post's cover on Instagram; BioLinks checks again at least once a day. Otherwise link a different post."
+msgstr ""
+
+#: includes/class-biolinks-posts-admin.php:259
 msgid "Instagram is connected."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:240
+#: includes/class-biolinks-posts-admin.php:260
 msgid "Instagram is disconnected. Stored posts and their links are kept."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:241
+#: includes/class-biolinks-posts-admin.php:261
 msgid "Sync finished."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:242
+#: includes/class-biolinks-posts-admin.php:262
 msgid "Link saved. The post now shows on your page."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:243
+#: includes/class-biolinks-posts-admin.php:263
 msgid "Link saved. The Instagram post grid is turned off under Layout in the Appearance tab, so the post does not show on your page yet."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:244
+#: includes/class-biolinks-posts-admin.php:264
 msgid "Link saved. The post image is not in the media library yet, so the post stays off your page until a sync imports it."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:245
-msgid "Link saved, but Instagram sent no image for this post, so it cannot show on your page. It will appear if a later sync receives one."
+#: includes/class-biolinks-posts-admin.php:265
+msgid "Link saved, but Instagram did not provide an image for this post, so it cannot appear on your page. If you can, change the post's cover on Instagram; BioLinks checks again at least once a day. Otherwise remove this link and link a different post."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:246
+#: includes/class-biolinks-posts-admin.php:266
 msgid "Enter a full web address starting with http:// or https://."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:247
+#: includes/class-biolinks-posts-admin.php:267
 msgid "That web address is too long. Use one under 500 characters."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:248
+#: includes/class-biolinks-posts-admin.php:268
 msgid "The link could not be saved. Try again."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:249
+#: includes/class-biolinks-posts-admin.php:269
 msgid "Link removed. The post no longer shows on your page."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:260
+#: includes/class-biolinks-posts-admin.php:280
 msgid "Instagram could not be reached. Try again in a few minutes."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:275
+#: includes/class-biolinks-posts-admin.php:295
 msgid "Connect Instagram"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:277
+#: includes/class-biolinks-posts-admin.php:297
 msgid "Make sure the Instagram account is a Business or Creator account."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:278
+#: includes/class-biolinks-posts-admin.php:298
 msgid "In the Meta App Dashboard, create an app and add the \"Instagram API with Instagram Login\" product."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:279
+#: includes/class-biolinks-posts-admin.php:299
 msgid "Under \"Generate access tokens\", add the Instagram account and generate a token."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:280
+#: includes/class-biolinks-posts-admin.php:300
 msgid "Paste the token below and connect."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:286
+#: includes/class-biolinks-posts-admin.php:306
 msgid "Access token"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:289
+#: includes/class-biolinks-posts-admin.php:309
 msgid "Connect"
 msgstr ""
 
 #. translators: %s: Instagram username
-#: includes/class-biolinks-posts-admin.php:304
+#: includes/class-biolinks-posts-admin.php:324
 #, php-format
 msgid "Connected as @%s"
 msgstr ""
 
 #. translators: %s: date the Instagram access token expires
-#: includes/class-biolinks-posts-admin.php:312
+#: includes/class-biolinks-posts-admin.php:332
 #, php-format
 msgid "Access token expires on %s."
 msgstr ""
 
 #. translators: %s: time since the last sync, for example "2 hours"
-#: includes/class-biolinks-posts-admin.php:317
+#: includes/class-biolinks-posts-admin.php:337
 #, php-format
 msgid "Last sync: %s ago."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:320
+#: includes/class-biolinks-posts-admin.php:340
 msgid "Not synced yet."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:327
+#: includes/class-biolinks-posts-admin.php:347
 msgid "Sync now"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:332
+#: includes/class-biolinks-posts-admin.php:352
 msgid "Disconnect Instagram? Stored posts and their links are kept."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:332
+#: includes/class-biolinks-posts-admin.php:352
 msgid "Disconnect"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:339
+#: includes/class-biolinks-posts-admin.php:359
 msgid "Replace access token"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:341
+#: includes/class-biolinks-posts-admin.php:361
 msgid "Replace token"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:343
+#: includes/class-biolinks-posts-admin.php:363
 msgid "If Instagram rejects the current token or it is about to expire, generate a new one in the Meta App Dashboard and paste it here. Posts and links are kept."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:359
+#: includes/class-biolinks-posts-admin.php:379
 msgid "Edit post link"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:359
+#: includes/class-biolinks-posts-admin.php:379
 msgid "Link this post"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:364
+#: includes/class-biolinks-posts-admin.php:387
 msgid "View on Instagram"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:371
+#: includes/class-biolinks-posts-admin.php:394
 msgid "Link URL"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:375
+#: includes/class-biolinks-posts-admin.php:398
 msgid "Label (optional)"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:376
+#: includes/class-biolinks-posts-admin.php:399
 msgid "Check coverage"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:378
+#: includes/class-biolinks-posts-admin.php:401
 msgid "Keep it short: about 15 characters fit on a tile on a phone."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:379
+#: includes/class-biolinks-posts-admin.php:402
 msgid "Save link"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:387
+#: includes/class-biolinks-posts-admin.php:410
 msgid "Remove this link? The post leaves your page and its click history is deleted."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:387
+#: includes/class-biolinks-posts-admin.php:410
 msgid "Remove link"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:399
+#: includes/class-biolinks-posts-admin.php:422
 msgid "Instagram posts"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:401
+#: includes/class-biolinks-posts-admin.php:424
 msgid "No posts yet. Connect Instagram and sync to see your posts here."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:403
+#: includes/class-biolinks-posts-admin.php:426
 msgid "Click a post to attach a link. Only linked posts show on your page."
 msgstr ""
 
 #. translators: %s: number of clicks on the post link
-#: includes/class-biolinks-posts-admin.php:413
+#: includes/class-biolinks-posts-admin.php:436
 #, php-format
 msgid "Linked, %s click"
 msgid_plural "Linked, %s clicks"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-biolinks-posts-admin.php:416
+#: includes/class-biolinks-posts-admin.php:439
+msgid "Not on your page: no image from Instagram"
+msgstr ""
+
+#: includes/class-biolinks-posts-admin.php:441
 msgid "Not on your page: image missing"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:420
+#: includes/class-biolinks-posts-admin.php:444
+msgid "No image from Instagram"
+msgstr ""
+
+#: includes/class-biolinks-posts-admin.php:447
 msgid "Not on Instagram any more"
 msgstr ""
 

@@ -549,6 +549,72 @@ BioLinks_DB::upsert_ig_media([
 BioLinks_DB::attach_link_to_ig_media((int) bl_row('blank')->id, 'https://wombatnet.co.nz/', '');
 bl_assert_same(1, BioLinks_DB::count_hidden_linked_posts(), 'a linked post without any image is counted as hidden');
 
+// A post Instagram sends without an image (a video with no cover, or a withheld media_url) cannot be fixed by
+// retrying. It never sits in the import queue run after run, and Instagram is asked again at most once a day.
+bl_reset();
+BioLinks_DB::set_config('ig_token', 'tok');
+$video = bl_feed_item('vid', '2026-12-02T00:00:00+0000', false);
+$video['media_type'] = 'VIDEO';
+bl_stub_http(bl_routes([$video]));
+(new BioLinks_Sync())->run();
+$vid_link = BioLinks_DB::attach_link_to_ig_media((int) bl_row('vid')->id, 'https://wombatnet.co.nz/video', '');
+bl_assert_same(1, BioLinks_DB::count_linked_posts_without_image(), 'a linked post Instagram sent without an image is counted as such');
+bl_assert_same(1, BioLinks_DB::count_hidden_linked_posts(), 'it is also counted as hidden from the page');
+bl_stub_http(bl_routes([$video]));
+$result = (new BioLinks_Sync())->run();
+bl_assert_same(0, $result['imported'], 'a feed post without an image imports nothing');
+bl_assert_same([BL_IG . 'me/media?'], array_map(static fn(string $url): string => substr($url, 0, strlen(BL_IG . 'me/media?')), bl_media_requests()), 'a feed post without an image is not fetched again on its own');
+bl_assert(bl_row('vid')->image_failed_at !== null, 'a feed post without an image is marked as checked');
+bl_assert_same([], array_column(BioLinks_DB::get_ig_media_needing_images(20), 'ig_id'), 'a checked post without an image leaves the import queue');
+bl_stub_http(bl_routes([$video]));
+(new BioLinks_Sync())->run();
+bl_assert_same([BL_IG . 'me/media?'], array_map(static fn(string $url): string => substr($url, 0, strlen(BL_IG . 'me/media?')), bl_media_requests()), 'the next run makes no extra request for it');
+$video['thumbnail_url'] = BL_CDN . 'vid-cover.jpg';
+bl_stub_http(bl_routes([$video]));
+$result = (new BioLinks_Sync())->run();
+bl_assert_same(1, $result['imported'], 'a cover added on Instagram is imported by the next sync');
+bl_assert_same([$vid_link], bl_public_link_ids(), 'the post with its new cover is on the page');
+bl_assert_same(0, BioLinks_DB::count_linked_posts_without_image(), 'nothing is left without an image');
+
+bl_reset();
+BioLinks_DB::set_config('ig_token', 'tok');
+BioLinks_DB::upsert_ig_media([
+    'ig_id' => 'oldvid', 'caption' => '', 'media_type' => 'VIDEO', 'image_url' => BL_CDN . 'oldvid-expired.jpg',
+    'permalink' => 'https://www.instagram.com/p/oldvid/', 'posted_at' => '2025-01-01 00:00:00',
+]);
+BioLinks_DB::upsert_ig_media([
+    'ig_id' => 'oldplain', 'caption' => '', 'media_type' => 'VIDEO', 'image_url' => '',
+    'permalink' => 'https://www.instagram.com/p/oldplain/', 'posted_at' => '2025-01-02 00:00:00',
+]);
+$oldvid_link = BioLinks_DB::attach_link_to_ig_media((int) bl_row('oldvid')->id, 'https://wombatnet.co.nz/old-video', '');
+$oldvid_item = ['id' => 'oldvid', 'caption' => '', 'media_type' => 'VIDEO', 'permalink' => 'https://www.instagram.com/p/oldvid/', 'timestamp' => '2025-01-01T00:00:00+0000'];
+$oldvid_route = static function () use (&$oldvid_item): array {
+    return bl_json($oldvid_item);
+};
+$item_requests = static fn(): int => count(array_filter(bl_media_requests(), static fn(string $url): bool => str_starts_with($url, BL_IG . 'old')));
+bl_stub_http(bl_routes([bl_feed_item('new1', '2026-12-01T00:00:00+0000')], [BL_IG . 'oldvid?' => $oldvid_route]));
+(new BioLinks_Sync())->run();
+bl_assert_same(1, $item_requests(), 'an old linked post is asked for a fresh image once, and an unlinked one not at all');
+bl_assert_same('', bl_row('oldvid')->image_url, 'a refetch without an image stores no image url');
+bl_assert(bl_row('oldvid')->image_failed_at !== null, 'a refetch without an image is marked as checked');
+bl_assert_same(1, BioLinks_DB::count_linked_posts_without_image(), 'the old post is counted as having no image from Instagram');
+foreach ([1, 2] as $n) {
+    bl_stub_http(bl_routes([bl_feed_item('new1', '2026-12-01T00:00:00+0000')], [BL_IG . 'oldvid?' => $oldvid_route]));
+    (new BioLinks_Sync())->run();
+    bl_assert_same(0, $item_requests(), "run $n after the check does not ask Instagram again");
+}
+$GLOBALS['wpdb']->update(BioLinks_DB::table_ig_media(), ['image_failed_at' => gmdate('Y-m-d H:i:s', time() - DAY_IN_SECONDS - 60)], ['id' => (int) bl_row('oldvid')->id]);
+bl_stub_http(bl_routes([bl_feed_item('new1', '2026-12-01T00:00:00+0000')], [BL_IG . 'oldvid?' => $oldvid_route]));
+(new BioLinks_Sync())->run();
+bl_assert_same(1, $item_requests(), 'a day after the check Instagram is asked again');
+bl_assert_same([], bl_public_link_ids(), 'still no image, still off the page');
+$oldvid_item['thumbnail_url'] = BL_CDN . 'oldvid-cover.jpg';
+$GLOBALS['wpdb']->update(BioLinks_DB::table_ig_media(), ['image_failed_at' => gmdate('Y-m-d H:i:s', time() - DAY_IN_SECONDS - 60)], ['id' => (int) bl_row('oldvid')->id]);
+bl_stub_http(bl_routes([bl_feed_item('new1', '2026-12-01T00:00:00+0000')], [BL_IG . 'oldvid?' => $oldvid_route]));
+(new BioLinks_Sync())->run();
+bl_assert_same([$oldvid_link], bl_public_link_ids(), 'a cover added later to an old post is picked up by the daily check');
+bl_assert_same(0, BioLinks_DB::count_linked_posts_without_image(), 'the old post has its image now');
+
 // Imported images are attached to the BioLinks page, so unattached-media clean-ups skip them.
 bl_reset();
 BioLinks_DB::ensure_page();
