@@ -18,6 +18,7 @@ class BioLinks_Sync
     private const CONFIG_KEYS = ['ig_token', 'ig_username', 'ig_token_expires', 'ig_token_saved_at', 'ig_last_sync', 'ig_last_error'];
 
     private BioLinks_Instagram $api;
+    private string $refresh_error = '';
 
     public function __construct(?BioLinks_Instagram $api = null)
     {
@@ -41,6 +42,7 @@ class BioLinks_Sync
         BioLinks_DB::set_config('ig_token_saved_at', (string) $now);
         BioLinks_DB::set_config('ig_token_expires', (string) ($now + self::TOKEN_LIFETIME));
         BioLinks_DB::set_config('ig_last_error', '');
+        $this->refresh_error = '';
         self::schedule();
 
         try {
@@ -102,7 +104,8 @@ class BioLinks_Sync
         }
 
         BioLinks_DB::set_config('ig_last_sync', (string) time());
-        BioLinks_DB::set_config('ig_last_error', '');
+        // A refresh that failed earlier in this tick must stay visible even though reading the feed worked.
+        BioLinks_DB::set_config('ig_last_error', $this->refresh_error);
 
         return ['fetched' => count($items), 'added' => $added, 'missing' => $missing, 'imported' => $imported];
     }
@@ -147,10 +150,12 @@ class BioLinks_Sync
         try {
             $refreshed = $this->api->refresh_token($token);
         } catch (BioLinks_Instagram_Exception $e) {
-            BioLinks_DB::set_config('ig_last_error', self::error_message($e));
+            $this->refresh_error = self::error_message($e);
+            BioLinks_DB::set_config('ig_last_error', $this->refresh_error);
             return false;
         }
 
+        $this->refresh_error = '';
         BioLinks_DB::set_config('ig_token', $refreshed['token']);
         BioLinks_DB::set_config('ig_token_expires', (string) $refreshed['expires_at']);
         BioLinks_DB::set_config('ig_token_saved_at', (string) time());

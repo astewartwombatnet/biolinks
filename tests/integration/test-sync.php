@@ -402,6 +402,43 @@ bl_assert(str_ends_with($urls[1] ?? '', 'access_token=new'), 'cron_tick syncs wi
 bl_assert_same(3, count(BioLinks_DB::get_ig_media_list()), 'cron_tick syncs the posts');
 
 bl_reset();
+BioLinks_DB::set_config('ig_token', 'tok');
+BioLinks_DB::set_config('ig_token_saved_at', (string) (time() - 2 * DAY_IN_SECONDS));
+BioLinks_DB::set_config('ig_token_expires', (string) (time() + 20 * DAY_IN_SECONDS));
+$not_refreshable = [
+    BL_IG . 'refresh_access_token?' => static fn(): array => bl_json(['error' => [
+        'message' => 'The access token is not eligible to be refreshed',
+        'type' => 'OAuthException',
+        'code' => 10,
+    ]], 400),
+];
+bl_stub_http(bl_routes($small_feed, $not_refreshable));
+BioLinks_Sync::cron_tick();
+bl_assert_same(3, count(BioLinks_DB::get_ig_media_list()), 'a failed refresh does not stop the sync');
+bl_assert(abs((int) BioLinks_DB::get_config('ig_last_sync') - time()) <= 5, 'the sync after a failed refresh stamps ig_last_sync');
+bl_assert_same('tok', BioLinks_DB::get_config('ig_token'), 'a failed refresh in cron_tick keeps the token');
+bl_assert(
+    str_contains(BioLinks_DB::get_config('ig_last_error'), 'The access token is not eligible to be refreshed'),
+    'cron_tick keeps the refresh error after a successful sync: ' . BioLinks_DB::get_config('ig_last_error')
+);
+bl_assert_same(true, BioLinks_Sync::token_needs_attention(), 'a failed refresh in cron_tick needs attention while expiry is 20 days away');
+
+bl_stub_http(bl_routes($small_feed, $refresh));
+BioLinks_Sync::cron_tick();
+bl_assert_same('new', BioLinks_DB::get_config('ig_token'), 'the next tick refreshes the token');
+bl_assert_same('', BioLinks_DB::get_config('ig_last_error'), 'a successful refresh and sync clear the refresh error');
+bl_assert_same(false, BioLinks_Sync::token_needs_attention(), 'no attention needed once the refresh succeeds');
+
+bl_reset();
+BioLinks_DB::set_config('ig_token', 'tok');
+BioLinks_DB::set_config('ig_token_saved_at', (string) time());
+BioLinks_DB::set_config('ig_token_expires', (string) (time() + 50 * DAY_IN_SECONDS));
+BioLinks_DB::set_config('ig_last_error', 'an earlier failure');
+bl_stub_http(bl_routes($small_feed));
+BioLinks_Sync::cron_tick();
+bl_assert_same('', BioLinks_DB::get_config('ig_last_error'), 'cron_tick with no refresh due clears an earlier error after a successful sync');
+
+bl_reset();
 bl_stub_http(bl_routes($small_feed));
 $sync = new BioLinks_Sync();
 $sync->connect('tok');
