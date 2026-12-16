@@ -221,6 +221,21 @@ foreach (BioLinks_DB::get_clicks_per_link(30) as $row) {
 }
 bl_assert_same(1, $per_link[$old_link] ?? null, 'the Stats tab counts the post click');
 
+// Scheduling works for post tiles as it does for buttons: front.js reads data-start and data-end.
+$scheduled = BioLinks_DB::get_link($old_link);
+$soon = wp_date('Y-m-d H:i:s', time() + DAY_IN_SECONDS);
+$later = wp_date('Y-m-d H:i:s', time() + 2 * DAY_IN_SECONDS);
+BioLinks_DB::update_link($old_link, ['link_name' => $scheduled->link_name, 'link_url' => $scheduled->link_url, 'link_type' => 'post', 'starts_at' => $soon, 'ends_at' => $later]);
+$tile = bl_post_anchors(bl_http('GET', $path)['body'])[0] ?? null;
+bl_assert_same((string) strtotime(get_gmt_from_date($soon) . ' UTC'), $tile?->getAttribute('data-start'), 'a scheduled tile carries data-start');
+bl_assert_same((string) strtotime(get_gmt_from_date($later) . ' UTC'), $tile?->getAttribute('data-end'), 'a scheduled tile carries data-end');
+bl_assert_same(true, $tile?->hasAttribute('hidden'), 'a tile that has not started is hidden');
+BioLinks_DB::update_link($old_link, ['link_name' => $scheduled->link_name, 'link_url' => $scheduled->link_url, 'link_type' => 'post', 'ends_at' => wp_date('Y-m-d H:i:s', time() - 60)]);
+bl_assert_same([], bl_post_anchors(bl_http('GET', $path)['body']), 'a tile whose schedule ended is not rendered');
+BioLinks_DB::update_link($old_link, ['link_name' => $scheduled->link_name, 'link_url' => $scheduled->link_url, 'link_type' => 'post']);
+$tile = bl_post_anchors(bl_http('GET', $path)['body'])[0] ?? null;
+bl_assert_same(false, $tile?->hasAttribute('data-start') || $tile?->hasAttribute('hidden'), 'an unscheduled tile has no schedule attributes');
+
 $front_js = (string) file_get_contents(BIOLINKS_PATH . 'assets/front.js');
 bl_assert(
     str_contains($front_js, "'.biolinks-link, .biolinks-social, .biolinks-post'"),
@@ -276,5 +291,12 @@ foreach (glob(BIOLINKS_PATH . 'templates/*.css') as $file) {
 }
 sort($accent_backgrounds);
 bl_assert_same(['colorful', 'minimal'], $accent_backgrounds, 'the templates with an accent page background are detected');
+
+$minimal_label = bl_css_declarations($common_css, '.biolinks-template-minimal .biolinks-post-label');
+$minimal_body = bl_css_declarations((string) file_get_contents(BIOLINKS_PATH . 'templates/minimal.css'), 'body');
+bl_assert(
+    ($minimal_label['background'] ?? '') !== '' && ($minimal_label['background'] ?? '') !== ($minimal_body['background'] ?? ''),
+    'on the minimal template the label background differs from the page background'
+);
 
 bl_done();

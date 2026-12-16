@@ -170,3 +170,9 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
+/* On the minimal template the page itself is the accent colour, so the label needs the inverse. */
+.biolinks-template-minimal .biolinks-post-label {
+    background: #fff;
+    color: var(--accent);
+}

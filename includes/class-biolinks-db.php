@@ -600,7 +600,7 @@ class BioLinks_DB
         $table = self::table_ig_media();
         $links = self::table_links();
         return $wpdb->get_results($wpdb->prepare(
-            "SELECT l.id AS link_id, l.link_url, l.link_name, m.label, m.caption, m.attachment_id
+            "SELECT l.id AS link_id, l.link_url, l.link_name, l.starts_at, l.ends_at, m.label, m.caption, m.attachment_id
              FROM $table m
              INNER JOIN $links l ON l.id = m.link_id AND l.link_type = 'post'
              INNER JOIN {$wpdb->posts} p ON p.ID = m.attachment_id AND p.post_type = 'attachment'

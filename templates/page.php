@@ -156,13 +156,16 @@ $biolinks_allowed_svg = [
                     if ($biolinks_alt === '') {
                         $biolinks_alt = (string) $biolinks_post->label !== '' ? (string) $biolinks_post->label : __('Instagram post', 'biolinks');
                     }
+                    $biolinks_starts = $biolinks_timestamp($biolinks_post->starts_at ?? null);
+                    $biolinks_ends = $biolinks_timestamp($biolinks_post->ends_at ?? null);
+                    $biolinks_upcoming = !empty($biolinks_post->starts_at) && $biolinks_post->starts_at > $biolinks_now;
                 ?>
                 <a
                     class="biolinks-post"
                     href="<?php echo esc_url(BioLinks_Front::link_href($biolinks_post, $biolinks_config)); ?>"
                     target="_blank"
                     rel="noopener noreferrer"
-                    data-id="<?php echo (int) $biolinks_post->link_id; ?>"
+                    data-id="<?php echo (int) $biolinks_post->link_id; ?>"<?php if ($biolinks_starts): ?> data-start="<?php echo (int) $biolinks_starts; ?>"<?php endif; ?><?php if ($biolinks_ends): ?> data-end="<?php echo (int) $biolinks_ends; ?>"<?php endif; ?><?php if ($biolinks_upcoming): ?> hidden<?php endif; ?>
                 >
                     <?php echo wp_get_attachment_image((int) $biolinks_post->attachment_id, 'medium', false, ['class' => 'biolinks-post-image', 'alt' => $biolinks_alt, 'loading' => 'lazy']); ?>
                     <?php if ((string) $biolinks_post->label !== ''): ?>
