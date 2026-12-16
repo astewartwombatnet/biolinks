@@ -86,7 +86,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Stage the plugin exactly as shipped
         # .distignore lists the repo-only paths, the same file the release zip
-        # and SVN sync in CLAUDE.md use, so the check sees the real artifact.
+        # in CLAUDE.md uses, so the check sees the real artifact.
         run: |
           mkdir -p build/biolinks
           rsync -a --delete --exclude-from=.distignore ./ build/biolinks/

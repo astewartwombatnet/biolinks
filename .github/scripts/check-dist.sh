@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The shipped plugin is the tracked tree minus the paths in .distignore. The CI
-# Plugin Check job stages it with that file, and so do the release zip and the
-# SVN sync in CLAUDE.md. Repo-only tooling must stay out of it: Plugin Check
+# Plugin Check job stages it with that file, and so does the release zip in
+# CLAUDE.md. Repo-only tooling must stay out of it: Plugin Check
 # raises an ERROR on hidden files and on application files such as .sh, and the
 # bench under tests/ holds WordPress core plus a symlink back to the repo.
 set -uo pipefail
