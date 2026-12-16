@@ -8,13 +8,15 @@ Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Self-hosted link in bio page for WordPress. 5 templates, click and view analytics, scheduled links. No third-party, no subscription.
+Self-hosted link in bio page for WordPress with an Instagram post grid. 5 templates, click and view analytics, scheduled links. No subscription.
 
 == Description ==
 
 BioLinks lets you create a beautiful, self-hosted link in bio page on your own WordPress site.
 
-No third-party accounts. No subscriptions. No limits. Just a free, open-source plugin that gets the job done.
+No subscriptions. No limits. Just a free, open-source plugin that gets the job done.
+
+This is the WombatNET fork. It adds an Instagram post grid: staff link Instagram posts in the admin, and the page shows the linked posts as tappable tiles. The grid needs an Instagram Business or Creator account and a Meta developer app; the rest of the plugin needs no third-party account.
 
 **Features:**
 
@@ -31,7 +33,8 @@ No third-party accounts. No subscriptions. No limits. Just a free, open-source p
 * **Newsletter form**: Optional email field that posts straight to your email provider (Mailchimp, Brevo, MailerLite, Kit...)
 * **Rich link previews**: Open Graph and Twitter Card tags, so your page shows a title, a description and your photo when shared
 * **Standalone page**: No theme header/footer, works with any WordPress theme
-* **Zero external dependencies**: Everything hosted on your server. No CDN, no cookies, no third-party tracking. GDPR friendly by design
+* **Instagram post grid**: Link Instagram posts to their own destination and show them as a grid under your buttons
+* **No third-party requests from your page**: Everything the page loads is hosted on your server, Instagram images included. No CDN, no cookies, no third-party tracking. GDPR friendly by design. The only outside connection is the server-side Instagram sync to graph.instagram.com and Instagram's image servers
 * **Drag & drop link ordering**: Reorder your links with a simple drag and drop
 * **Media Library integration**: Upload your profile photo directly from the WordPress media library
 

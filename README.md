@@ -2,7 +2,9 @@
 
 **Create a beautiful, self-hosted link in bio page on your own WordPress site.**
 
-No third-party accounts. No subscriptions. No limits. Just a free, open-source plugin that gets the job done.
+No subscriptions. No limits. Just a free, open-source plugin that gets the job done.
+
+> This is **WombatNET's private fork**. It adds an Instagram post grid (see [WombatNET fork](#wombatnet-fork) below) and is never published to WordPress.org or upstream. The grid needs an Instagram Business or Creator account and a Meta developer app; the rest of the plugin needs no third-party account.
 
 ![BioLinks Demo](screenshots/demo.png)
 
@@ -22,7 +24,8 @@ No third-party accounts. No subscriptions. No limits. Just a free, open-source p
 - **Newsletter form**: Optional email field posting straight to Mailchimp, Brevo, MailerLite, Kit...
 - **Rich link previews**: Open Graph and Twitter Card tags out of the box
 - **Standalone page**: No theme header/footer, works with any WordPress theme
-- **Zero external dependencies**: Everything hosted on your server. No CDN, no cookies, no third-party tracking. GDPR friendly by design.
+- **Instagram post grid** (fork): Link Instagram posts to their own destination and show them as a grid under your buttons
+- **No third-party requests from your page**: Everything the page loads is hosted on your server, Instagram images included. No CDN, no cookies, no third-party tracking. GDPR friendly by design. In this fork the server-side Instagram sync is the only outside connection.
 - **Drag & drop link ordering**: Reorder your links with a simple drag and drop
 - **Media Library integration**: Upload your profile photo directly from the WordPress media library
 
@@ -33,9 +36,14 @@ No third-party accounts. No subscriptions. No limits. Just a free, open-source p
 
 ## Installation
 
-1. Download the latest release ZIP from the [Releases page](https://github.com/JeremieSamson/biolinks/releases)
+1. Build the plugin ZIP from this repository (do not use the upstream release ZIP, it would replace the fork):
+   ```bash
+   rm -rf /tmp/biolinks-build && mkdir -p /tmp/biolinks-build/biolinks
+   rsync -a --exclude-from=.distignore ./ /tmp/biolinks-build/biolinks/
+   (cd /tmp/biolinks-build && zip -rq biolinks.zip biolinks)
+   ```
 2. In your WordPress admin, go to **Plugins > Add New > Upload Plugin**
-3. Select the ZIP file and click **Install Now**
+3. Select `/tmp/biolinks-build/biolinks.zip` and click **Install Now** (or **Replace current with uploaded** when updating)
 4. Activate the plugin. Your page is created automatically at `/links/`
 5. Go to **BioLinks** in the admin menu to configure your links, photo, and template
 
@@ -48,7 +56,9 @@ This repository is WombatNET's fork of BioLinks. It adds an Instagram post grid 
 **BioLinks > Instagram** lists the latest Instagram posts. Click a post to give it a link URL and an optional label. Linked posts show on the public page as a grid of square tiles below the buttons, and each tile opens its own link. Posts without a link stay off the page. Clicks on a tile count in the Stats tab like any other link.
 
 - The sync reads the latest 50 posts, twice a day and whenever you click **Sync now**.
-- The sync runs on your server and is the only part of the plugin that contacts an outside service (`graph.instagram.com`, plus the post image downloads). Post images are copied into the media library, so the public page never loads anything from Instagram. A linked post whose image is not in the media library yet stays hidden until the next sync imports it.
+- The sync runs on your server and is the only part of the plugin that contacts an outside service (`graph.instagram.com`, plus the post image downloads from Instagram's image servers). Post images are copied into the media library, so neither the public page nor the admin loads anything from Instagram.
+- A linked post whose image is not in the media library stays off the page. Its tile says **Not on your page: image missing**, and the tab and an admin-wide notice count such posts. Each sync tries the import again, asking Instagram for a fresh image link first (Instagram's image links expire). If you delete an `instagram-*.jpg` file from the media library, the next sync copies it back, as long as the post is still on Instagram.
+- Removing a post's link also deletes that link's click history.
 - A post deleted on Instagram stays on the page until you remove its link. The tab marks it "Not on Instagram any more".
 - The **Appearance** tab has a "Show buttons" and a "Show Instagram post grid" toggle.
 
@@ -57,16 +67,17 @@ This repository is WombatNET's fork of BioLinks. It adds an Instagram post grid 
 1. Make sure the Instagram account is a Business or Creator account.
 2. In the Meta App Dashboard, create an app and add the "Instagram API with Instagram Login" product.
 3. Under "Generate access tokens", add the Instagram account and generate a token.
-4. Paste the token in **BioLinks > Instagram** and click **Connect**. Stray spaces are trimmed. A token Instagram refuses is not stored, and the tab shows Instagram's reason.
+4. Paste the token in **BioLinks > Instagram** and click **Connect**. Stray spaces are trimmed. A token Instagram refuses is not stored, and the tab says why.
 
 ### Token renewal and the warning
 
-The token lasts 60 days and renews itself: the twice daily sync refreshes it once it is at least a day old and expires within 30 days. The Instagram tab shows when the token expires and when the last sync ran.
+The token lasts 60 days and renews itself: the twice daily sync, and **Sync now**, refresh it once it is at least a day old and expires within 30 days. When you connect, the plugin also refreshes a pasted token that is more than a day old, so the expiry it shows is the real one. The Instagram tab shows when the token expires and when the last sync ran.
 
-A "BioLinks Instagram" warning appears across the admin when the last sync failed or the token expires within 7 days. The page itself keeps showing the posts it already has, but new posts stop arriving.
+A "BioLinks Instagram" warning appears across the admin when the last sync or token renewal failed, the token expires within 7 days, no sync has succeeded for 2 days, or a linked post is missing its image. The page itself keeps showing the posts it already has, but new posts stop arriving.
 
-- **A sync failed:** the warning gives the reason. If Instagram rejected the token (expired, revoked, or the Instagram password changed), click **Disconnect** in the Instagram tab, generate a new token in the Meta App Dashboard and connect again. Stored posts and their links are kept.
-- **The token expires soon:** the automatic renewal has not run. It only runs in the scheduled sync, so check that the site's scheduled tasks run (WP-Cron needs site visits, or a real cron job calling `wp-cron.php`). To fix it straight away, disconnect and connect again with a new token.
+- **Instagram rejected the token** (expired, revoked, or the Instagram password changed): generate a new token in the Meta App Dashboard and paste it under **Replace access token** in the Instagram tab. Stored posts and their links are kept.
+- **The token could not be renewed, or expires soon:** click **Sync now** to try the renewal again. If it still fails, paste a new token under **Replace access token**. Also check that the site's scheduled tasks run (WP-Cron needs site visits, or a real cron job calling `wp-cron.php`).
+- **No sync for 2 days:** the scheduled sync is not running. Click **Sync now** (it also puts the schedule back) and check WP-Cron as above.
 
 ### Updates
 
