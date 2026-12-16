@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "POT-Creation-Date: 2026-04-20 00:00+0000\n"
-"PO-Revision-Date: 2026-12-16T11:56:33+00:00\n"
+"PO-Revision-Date: 2026-12-16T12:39:09+00:00\n"
 "Language: de_DE\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
@@ -37,512 +37,516 @@ msgstr ""
 msgid "https://nomadesurrails.fr"
 msgstr ""
 
-#: includes/class-biolinks-admin.php:117
+#: includes/class-biolinks-admin.php:120
 msgid "View page"
 msgstr "Seite ansehen"
 
 #. translators: %d: number of imported links
-#: includes/class-biolinks-admin.php:128
+#: includes/class-biolinks-admin.php:131
 #, php-format
 msgid "%d link(s) imported from Click Tracker."
 msgstr "%d Link(s) aus Click Tracker importiert."
 
-#: includes/class-biolinks-admin.php:136
+#: includes/class-biolinks-admin.php:139
 msgid "My page"
 msgstr "Meine Seite"
 
-#: includes/class-biolinks-admin.php:137
+#: includes/class-biolinks-admin.php:140
 msgid "Appearance"
 msgstr "Erscheinungsbild"
 
-#: includes/class-biolinks-admin.php:138
+#: includes/class-biolinks-admin.php:141
 msgid "Instagram"
 msgstr ""
 
-#: includes/class-biolinks-admin.php:139
+#: includes/class-biolinks-admin.php:142
 msgid "Statistics"
 msgstr "Statistiken"
 
-#: includes/class-biolinks-admin.php:166
+#: includes/class-biolinks-admin.php:169
 msgid "Click Tracker detected!"
 msgstr "Click Tracker erkannt!"
 
-#: includes/class-biolinks-admin.php:166
+#: includes/class-biolinks-admin.php:169
 msgid "Import existing links?"
 msgstr "Vorhandene Links importieren?"
 
-#: includes/class-biolinks-admin.php:167
+#: includes/class-biolinks-admin.php:170
 #: assets/admin.js:212
 msgid "Import links"
 msgstr "Links importieren"
 
-#: includes/class-biolinks-admin.php:173
+#: includes/class-biolinks-admin.php:176
 msgid "Profile"
 msgstr "Profil"
 
-#: includes/class-biolinks-admin.php:179
+#: includes/class-biolinks-admin.php:182
 msgid "Profile photo"
 msgstr "Profilfoto"
 
-#: includes/class-biolinks-admin.php:184
+#: includes/class-biolinks-admin.php:187
 msgid "Choose an image"
 msgstr "Bild auswählen"
 
-#: includes/class-biolinks-admin.php:185
+#: includes/class-biolinks-admin.php:188
 msgid "Remove"
 msgstr "Entfernen"
 
-#: includes/class-biolinks-admin.php:190
+#: includes/class-biolinks-admin.php:193
 msgid "Title"
 msgstr "Titel"
 
-#: includes/class-biolinks-admin.php:194
+#: includes/class-biolinks-admin.php:197
 msgid "Bio"
 msgstr "Bio"
 
 #. translators: %s: character count HTML element
-#: includes/class-biolinks-admin.php:201
+#: includes/class-biolinks-admin.php:204
 #, php-format
 msgid "Max 160 characters. %s/160"
 msgstr "Max. 160 Zeichen. %s/160"
 
-#: includes/class-biolinks-admin.php:210
+#: includes/class-biolinks-admin.php:213
 msgid "Page slug"
 msgstr "Seiten-Slug"
 
-#: includes/class-biolinks-admin.php:216
+#: includes/class-biolinks-admin.php:219
 msgid "Save profile"
 msgstr "Profil speichern"
 
-#: includes/class-biolinks-admin.php:222
+#: includes/class-biolinks-admin.php:225
 msgid "Social networks"
 msgstr "Soziale Netzwerke"
 
-#: includes/class-biolinks-admin.php:234
+#: includes/class-biolinks-admin.php:237
 msgid "Save social networks"
 msgstr "Netzwerke speichern"
 
-#: includes/class-biolinks-admin.php:240
+#: includes/class-biolinks-admin.php:243
 msgid "Edit link"
 msgstr "Link bearbeiten"
 
-#: includes/class-biolinks-admin.php:240
+#: includes/class-biolinks-admin.php:243
 msgid "Add a link"
 msgstr "Link hinzufügen"
 
-#: includes/class-biolinks-admin.php:248
+#: includes/class-biolinks-admin.php:251
 msgid "Type"
 msgstr "Typ"
 
-#: includes/class-biolinks-admin.php:251
-#: includes/class-biolinks-admin.php:579
+#: includes/class-biolinks-admin.php:254
+#: includes/class-biolinks-admin.php:585
 #: includes/icons.php:78
 msgid "Link"
 msgstr "Link"
 
-#: includes/class-biolinks-admin.php:252
-#: includes/class-biolinks-admin.php:676
+#: includes/class-biolinks-admin.php:255
+#: includes/class-biolinks-admin.php:682
 msgid "Section title"
 msgstr "Abschnittstitel"
 
-#: includes/class-biolinks-admin.php:254
+#: includes/class-biolinks-admin.php:257
 msgid "A section title groups the links placed below it."
 msgstr "Ein Abschnittstitel gruppiert die darunter platzierten Links."
 
-#: includes/class-biolinks-admin.php:258
+#: includes/class-biolinks-admin.php:261
 msgid "Link name"
 msgstr "Linkname"
 
-#: includes/class-biolinks-admin.php:262
-#: includes/class-biolinks-admin.php:321
+#: includes/class-biolinks-admin.php:265
+#: includes/class-biolinks-admin.php:324
 msgid "URL"
 msgstr "URL"
 
-#: includes/class-biolinks-admin.php:266
-#: includes/class-biolinks-admin.php:319
+#: includes/class-biolinks-admin.php:269
+#: includes/class-biolinks-admin.php:322
 msgid "Icon"
 msgstr "Symbol"
 
-#: includes/class-biolinks-admin.php:276
+#: includes/class-biolinks-admin.php:279
 msgid "Highlight"
 msgstr "Hervorheben"
 
-#: includes/class-biolinks-admin.php:280
+#: includes/class-biolinks-admin.php:283
 msgid "Make this link stand out with the accent color"
 msgstr "Diesen Link mit der Akzentfarbe hervorheben"
 
-#: includes/class-biolinks-admin.php:285
+#: includes/class-biolinks-admin.php:288
 msgid "Schedule"
 msgstr "Zeitplan"
 
-#: includes/class-biolinks-admin.php:287
+#: includes/class-biolinks-admin.php:290
 msgid "Show from"
 msgstr "Anzeigen ab"
 
-#: includes/class-biolinks-admin.php:289
+#: includes/class-biolinks-admin.php:292
 msgid "until"
 msgstr "bis"
 
 #. translators: %s: site timezone, e.g. Europe/Paris
-#: includes/class-biolinks-admin.php:294
+#: includes/class-biolinks-admin.php:297
 #, php-format
 msgid "Optional. Leave empty to always show it. Times use the site timezone (%s)."
 msgstr "Optional. Leer lassen, um ihn immer anzuzeigen. Die Zeiten folgen der Zeitzone der Website (%s)."
 
-#: includes/class-biolinks-admin.php:301
+#: includes/class-biolinks-admin.php:304
 msgid "Position"
 msgstr "Position"
 
-#: includes/class-biolinks-admin.php:305
+#: includes/class-biolinks-admin.php:308
 msgid "Update"
 msgstr "Aktualisieren"
 
-#: includes/class-biolinks-admin.php:305
+#: includes/class-biolinks-admin.php:308
 msgid "Add"
 msgstr "Hinzufügen"
 
-#: includes/class-biolinks-admin.php:307
-#: includes/class-biolinks-posts-admin.php:295
+#: includes/class-biolinks-admin.php:310
+#: includes/class-biolinks-posts-admin.php:380
 msgid "Cancel"
 msgstr "Abbrechen"
 
-#: includes/class-biolinks-admin.php:314
+#: includes/class-biolinks-admin.php:317
 msgid "Links"
 msgstr "Links"
 
-#: includes/class-biolinks-admin.php:320
+#: includes/class-biolinks-admin.php:323
 msgid "Name"
 msgstr "Name"
 
-#: includes/class-biolinks-admin.php:322
+#: includes/class-biolinks-admin.php:325
 msgid "Clicks (30d)"
 msgstr "Klicks (30T)"
 
-#: includes/class-biolinks-admin.php:323
+#: includes/class-biolinks-admin.php:326
 msgid "Clicks (total)"
 msgstr "Klicks (gesamt)"
 
-#: includes/class-biolinks-admin.php:324
+#: includes/class-biolinks-admin.php:327
 msgid "Actions"
 msgstr "Aktionen"
 
-#: includes/class-biolinks-admin.php:343
+#: includes/class-biolinks-admin.php:346
 msgid "Edit"
 msgstr "Bearbeiten"
 
-#: includes/class-biolinks-admin.php:348
+#: includes/class-biolinks-admin.php:351
 msgid "Delete this link?"
 msgstr "Diesen Link löschen?"
 
-#: includes/class-biolinks-admin.php:348
+#: includes/class-biolinks-admin.php:351
 msgid "Delete"
 msgstr "Löschen"
 
-#: includes/class-biolinks-admin.php:366
+#: includes/class-biolinks-admin.php:369
 msgid "Dark"
 msgstr "Dunkel"
 
-#: includes/class-biolinks-admin.php:366
+#: includes/class-biolinks-admin.php:369
 msgid "Dark gradient, transparent buttons"
 msgstr "Dunkler Verlauf, transparente Schaltflächen"
 
-#: includes/class-biolinks-admin.php:367
+#: includes/class-biolinks-admin.php:370
 msgid "Light"
 msgstr "Hell"
 
-#: includes/class-biolinks-admin.php:367
+#: includes/class-biolinks-admin.php:370
 msgid "White background, gray borders, clean"
 msgstr "Weißer Hintergrund, graue Rahmen, klar"
 
-#: includes/class-biolinks-admin.php:368
+#: includes/class-biolinks-admin.php:371
 msgid "Minimal"
 msgstr "Minimal"
 
-#: includes/class-biolinks-admin.php:368
+#: includes/class-biolinks-admin.php:371
 msgid "Solid color, outline buttons"
 msgstr "Einfarbig, Schaltflächen mit Kontur"
 
-#: includes/class-biolinks-admin.php:369
+#: includes/class-biolinks-admin.php:372
 msgid "Colorful"
 msgstr "Bunt"
 
-#: includes/class-biolinks-admin.php:369
+#: includes/class-biolinks-admin.php:372
 msgid "Vibrant background, white buttons"
 msgstr "Lebendiger Hintergrund, weiße Schaltflächen"
 
-#: includes/class-biolinks-admin.php:370
+#: includes/class-biolinks-admin.php:373
 msgid "Glass"
 msgstr "Glas"
 
-#: includes/class-biolinks-admin.php:370
+#: includes/class-biolinks-admin.php:373
 msgid "Glassmorphism, blur and transparency"
 msgstr "Glasmorphismus, Weichzeichner und Transparenz"
 
-#: includes/class-biolinks-admin.php:378
+#: includes/class-biolinks-admin.php:381
 msgid "Template"
 msgstr "Vorlage"
 
-#: includes/class-biolinks-admin.php:399
+#: includes/class-biolinks-admin.php:402
 msgid "Layout"
 msgstr ""
 
-#: includes/class-biolinks-admin.php:402
-#: includes/class-biolinks-admin.php:460
+#: includes/class-biolinks-admin.php:405
+#: includes/class-biolinks-admin.php:466
 msgid "Display"
 msgstr "Anzeige"
 
-#: includes/class-biolinks-admin.php:407
+#: includes/class-biolinks-admin.php:410
 msgid "Show buttons"
 msgstr ""
 
-#: includes/class-biolinks-admin.php:412
+#: includes/class-biolinks-admin.php:415
 msgid "Show Instagram post grid"
 msgstr ""
 
-#: includes/class-biolinks-admin.php:414
+#: includes/class-biolinks-admin.php:417
 msgid "The grid shows the Instagram posts you linked in the Instagram tab, below the buttons."
 msgstr ""
 
-#: includes/class-biolinks-admin.php:422
+#: includes/class-biolinks-admin.php:419
+msgid "Buttons and the post grid are both off, so your page shows only its header and social icons."
+msgstr ""
+
+#: includes/class-biolinks-admin.php:428
 msgid "Accent color"
 msgstr "Akzentfarbe"
 
-#: includes/class-biolinks-admin.php:425
+#: includes/class-biolinks-admin.php:431
 msgid "Color"
 msgstr "Farbe"
 
-#: includes/class-biolinks-admin.php:432
+#: includes/class-biolinks-admin.php:438
 msgid "Campaign tracking"
 msgstr "Kampagnen-Tracking"
 
-#: includes/class-biolinks-admin.php:435
+#: includes/class-biolinks-admin.php:441
 msgid "UTM parameters"
 msgstr "UTM-Parameter"
 
-#: includes/class-biolinks-admin.php:439
+#: includes/class-biolinks-admin.php:445
 msgid "Add utm_source, utm_medium and utm_content to outgoing links"
 msgstr "utm_source, utm_medium und utm_content an ausgehende Links anhängen"
 
-#: includes/class-biolinks-admin.php:441
+#: includes/class-biolinks-admin.php:447
 msgid "Lets the analytics of the destination site (Google Analytics, Matomo, Plausible...) attribute the visit to your link in bio. Links to your own site and links that already carry UTM parameters are left untouched. utm_content is the link name."
 msgstr "Damit kann die Analyse der Zielseite (Google Analytics, Matomo, Plausible...) den Besuch Ihrem Link in Bio zuordnen. Links zu Ihrer eigenen Website und Links mit vorhandenen UTM-Parametern bleiben unverändert. utm_content ist der Name des Links."
 
-#: includes/class-biolinks-admin.php:456
+#: includes/class-biolinks-admin.php:462
 msgid "Newsletter form"
 msgstr "Newsletter-Formular"
 
-#: includes/class-biolinks-admin.php:457
+#: includes/class-biolinks-admin.php:463
 msgid "Shows an email field below your links. The form posts straight to your email provider (Mailchimp, Brevo, MailerLite, Kit...): BioLinks never stores or sends the address itself. Copy the form action URL and the email field name from the embed code your provider gives you."
 msgstr "Zeigt ein E-Mail-Feld unter Ihren Links an. Das Formular wird direkt an Ihren E-Mail-Anbieter gesendet (Mailchimp, Brevo, MailerLite, Kit...): BioLinks speichert oder versendet die Adresse niemals selbst. Kopieren Sie die Formular-Action-URL und den Namen des E-Mail-Felds aus dem Einbettungscode Ihres Anbieters."
 
-#: includes/class-biolinks-admin.php:464
+#: includes/class-biolinks-admin.php:470
 msgid "Show the newsletter form"
 msgstr "Newsletter-Formular anzeigen"
 
-#: includes/class-biolinks-admin.php:469
+#: includes/class-biolinks-admin.php:475
 msgid "Heading"
 msgstr "Überschrift"
 
-#: includes/class-biolinks-admin.php:473
+#: includes/class-biolinks-admin.php:479
 msgid "Form action URL"
 msgstr "Formular-Action-URL"
 
-#: includes/class-biolinks-admin.php:477
+#: includes/class-biolinks-admin.php:483
 msgid "Email field name"
 msgstr "Name des E-Mail-Felds"
 
-#: includes/class-biolinks-admin.php:481
+#: includes/class-biolinks-admin.php:487
 msgid "Hidden fields"
 msgstr "Versteckte Felder"
 
-#: includes/class-biolinks-admin.php:484
+#: includes/class-biolinks-admin.php:490
 msgid "Optional. One name=value per line, for the hidden inputs of your provider embed code."
 msgstr "Optional. Ein name=wert pro Zeile, für die versteckten Felder aus dem Einbettungscode Ihres Anbieters."
 
-#: includes/class-biolinks-admin.php:488
+#: includes/class-biolinks-admin.php:494
 msgid "Placeholder"
 msgstr "Platzhalter"
 
-#: includes/class-biolinks-admin.php:489
-#: templates/page.php:188
+#: includes/class-biolinks-admin.php:495
+#: templates/page.php:191
 msgid "Your email address"
 msgstr "Ihre E-Mail-Adresse"
 
-#: includes/class-biolinks-admin.php:492
+#: includes/class-biolinks-admin.php:498
 msgid "Button label"
 msgstr "Beschriftung der Schaltfläche"
 
-#: includes/class-biolinks-admin.php:493
-#: templates/page.php:192
+#: includes/class-biolinks-admin.php:499
+#: templates/page.php:195
 msgid "Subscribe"
 msgstr "Abonnieren"
 
-#: includes/class-biolinks-admin.php:499
+#: includes/class-biolinks-admin.php:505
 msgid "Footer"
 msgstr "Fußzeile"
 
-#: includes/class-biolinks-admin.php:502
+#: includes/class-biolinks-admin.php:508
 msgid "Footer credit"
 msgstr "Fußzeilen-Hinweis"
 
-#: includes/class-biolinks-admin.php:506
+#: includes/class-biolinks-admin.php:512
 msgid "Display a \"Powered by BioLinks\" link at the bottom of the page."
 msgstr "Einen „Unterstützt von BioLinks\"-Link am unteren Seitenrand anzeigen."
 
-#: includes/class-biolinks-admin.php:508
+#: includes/class-biolinks-admin.php:514
 msgid "Disabled by default. Opt-in only."
 msgstr "Standardmäßig deaktiviert. Nur auf Anfrage."
 
-#: includes/class-biolinks-admin.php:514
+#: includes/class-biolinks-admin.php:520
 msgid "Save appearance"
 msgstr "Erscheinungsbild speichern"
 
-#: includes/class-biolinks-admin.php:524
+#: includes/class-biolinks-admin.php:530
 msgid "Page views and traffic sources are recorded since BioLinks 1.2.0. They will fill in as visitors open your page."
 msgstr "Seitenaufrufe und Traffic-Quellen werden seit BioLinks 1.2.0 erfasst. Sie füllen sich, sobald Besucher Ihre Seite öffnen."
 
-#: includes/class-biolinks-admin.php:530
+#: includes/class-biolinks-admin.php:536
 msgid "Page views (30 days)"
 msgstr "Seitenaufrufe (30 Tage)"
 
-#: includes/class-biolinks-admin.php:534
+#: includes/class-biolinks-admin.php:540
 msgid "Clicks (30 days)"
 msgstr "Klicks (30 Tage)"
 
-#: includes/class-biolinks-admin.php:538
-#: includes/class-biolinks-admin.php:581
-#: includes/class-biolinks-admin.php:606
+#: includes/class-biolinks-admin.php:544
+#: includes/class-biolinks-admin.php:587
+#: includes/class-biolinks-admin.php:612
 msgid "Click-through rate"
 msgstr "Klickrate"
 
-#: includes/class-biolinks-admin.php:542
+#: includes/class-biolinks-admin.php:548
 msgid "Clicks (all time)"
 msgstr "Klicks (gesamt)"
 
-#: includes/class-biolinks-admin.php:549
+#: includes/class-biolinks-admin.php:555
 msgid "Views and clicks per day"
 msgstr "Aufrufe und Klicks pro Tag"
 
 #. translators: %d: number of days
-#: includes/class-biolinks-admin.php:553
-#: includes/class-biolinks-admin.php:557
-#: includes/class-biolinks-admin.php:561
+#: includes/class-biolinks-admin.php:559
+#: includes/class-biolinks-admin.php:563
+#: includes/class-biolinks-admin.php:567
 #, php-format
 msgid "%d days"
 msgstr "%d Tage"
 
-#: includes/class-biolinks-admin.php:568
+#: includes/class-biolinks-admin.php:574
 msgid "Clicks per link"
 msgstr "Klicks pro Link"
 
-#: includes/class-biolinks-admin.php:575
+#: includes/class-biolinks-admin.php:581
 msgid "Links (30 days)"
 msgstr "Links (30 Tage)"
 
-#: includes/class-biolinks-admin.php:580
-#: includes/class-biolinks-admin.php:605
+#: includes/class-biolinks-admin.php:586
+#: includes/class-biolinks-admin.php:611
 #: assets/admin.js:114
 #: assets/admin.js:139
 msgid "Clicks"
 msgstr "Klicks"
 
-#: includes/class-biolinks-admin.php:596
+#: includes/class-biolinks-admin.php:602
 msgid "Traffic sources (30 days)"
 msgstr "Traffic-Quellen (30 Tage)"
 
-#: includes/class-biolinks-admin.php:598
+#: includes/class-biolinks-admin.php:604
 msgid "No data yet."
 msgstr "Noch keine Daten."
 
-#: includes/class-biolinks-admin.php:603
+#: includes/class-biolinks-admin.php:609
 msgid "Source"
 msgstr "Quelle"
 
-#: includes/class-biolinks-admin.php:604
+#: includes/class-biolinks-admin.php:610
 msgid "Views"
 msgstr "Aufrufe"
 
-#: includes/class-biolinks-admin.php:620
+#: includes/class-biolinks-admin.php:626
 msgid "Detected from the in-app browser of each social network, or from the referring site. Nothing leaves your server."
 msgstr "Erkannt am In-App-Browser des jeweiligen sozialen Netzwerks oder an der verweisenden Website. Nichts verlässt Ihren Server."
 
-#: includes/class-biolinks-admin.php:635
+#: includes/class-biolinks-admin.php:641
 msgid "Search engines"
 msgstr "Suchmaschinen"
 
-#: includes/class-biolinks-admin.php:636
+#: includes/class-biolinks-admin.php:642
 msgid "Other websites"
 msgstr "Andere Websites"
 
-#: includes/class-biolinks-admin.php:637
+#: includes/class-biolinks-admin.php:643
 msgid "Direct or unknown"
 msgstr "Direkt oder unbekannt"
 
-#: includes/class-biolinks-admin.php:679
+#: includes/class-biolinks-admin.php:685
 msgid "Highlighted"
 msgstr "Hervorgehoben"
 
-#: includes/class-biolinks-admin.php:683
+#: includes/class-biolinks-admin.php:689
 msgid "Ended"
 msgstr "Beendet"
 
 #. translators: %s: date and time the link becomes visible
-#: includes/class-biolinks-admin.php:687
+#: includes/class-biolinks-admin.php:693
 #, php-format
 msgid "From %s"
 msgstr "Ab %s"
 
 #. translators: %s: date and time the link stops being visible
-#: includes/class-biolinks-admin.php:693
+#: includes/class-biolinks-admin.php:699
 #, php-format
 msgid "Until %s"
 msgstr "Bis %s"
 
-#: includes/class-biolinks-admin.php:728
+#: includes/class-biolinks-admin.php:734
 msgid "Enjoying BioLinks?"
 msgstr "Gefällt Ihnen BioLinks?"
 
-#: includes/class-biolinks-admin.php:729
+#: includes/class-biolinks-admin.php:735
 msgid "Here are two ways to support this free plugin, built on my own time."
 msgstr "Zwei Möglichkeiten, dieses kostenlose Plugin zu unterstützen, das in meiner Freizeit entsteht."
 
-#: includes/class-biolinks-admin.php:732
+#: includes/class-biolinks-admin.php:738
 msgid "Leave a review"
 msgstr "Bewertung abgeben"
 
-#: includes/class-biolinks-admin.php:737
+#: includes/class-biolinks-admin.php:743
 msgid "Enable footer credit"
 msgstr "Footer-Hinweis aktivieren"
 
-#: includes/class-biolinks-admin.php:745
+#: includes/class-biolinks-admin.php:751
 msgid "I already left a review"
 msgstr "Ich habe bereits eine Bewertung abgegeben"
 
-#: includes/class-biolinks-admin.php:750
+#: includes/class-biolinks-admin.php:756
 msgid "Maybe later"
 msgstr "Vielleicht später"
 
-#: includes/class-biolinks-admin.php:764
-#: includes/class-biolinks-admin.php:937
-#: includes/class-biolinks-admin.php:953
-#: includes/class-biolinks-admin.php:966
-#: includes/class-biolinks-posts-admin.php:94
+#: includes/class-biolinks-admin.php:770
+#: includes/class-biolinks-admin.php:949
+#: includes/class-biolinks-admin.php:965
+#: includes/class-biolinks-admin.php:978
+#: includes/class-biolinks-posts-admin.php:105
 msgid "Access denied"
 msgstr "Zugriff verweigert"
 
-#: includes/class-biolinks-admin.php:771
-#: includes/class-biolinks-admin.php:797
-#: includes/class-biolinks-admin.php:815
-#: includes/class-biolinks-admin.php:858
-#: includes/class-biolinks-admin.php:869
-#: includes/class-biolinks-admin.php:906
-#: includes/class-biolinks-admin.php:916
-#: includes/class-biolinks-admin.php:925
-#: includes/class-biolinks-posts-admin.php:97
+#: includes/class-biolinks-admin.php:777
+#: includes/class-biolinks-admin.php:803
+#: includes/class-biolinks-admin.php:821
+#: includes/class-biolinks-admin.php:870
+#: includes/class-biolinks-admin.php:881
+#: includes/class-biolinks-admin.php:918
+#: includes/class-biolinks-admin.php:928
+#: includes/class-biolinks-admin.php:937
+#: includes/class-biolinks-posts-admin.php:108
 msgid "Invalid nonce"
 msgstr "Ungültiges Nonce"
 
-#: includes/class-biolinks-admin.php:942
+#: includes/class-biolinks-admin.php:954
 msgid "No data"
 msgstr "Keine Daten"
 
@@ -594,197 +598,263 @@ msgstr "%s Klick"
 msgid "%s clicks"
 msgstr "%s Klicks"
 
-#: includes/class-biolinks-db.php:546
+#: includes/class-biolinks-db.php:581
 #: templates/page.php:157
 msgid "Instagram post"
 msgstr ""
 
+#. translators: 1: date the Instagram post was published, 2: its label or caption
+#: includes/class-biolinks-db.php:722
+#, php-format
+msgid "Instagram post of %1$s: %2$s"
+msgstr ""
+
 #. translators: %s: error message from the HTTP transport
-#: includes/class-biolinks-instagram.php:113
+#: includes/class-biolinks-instagram.php:129
 #, php-format
 msgid "Could not reach Instagram: %s"
 msgstr ""
 
 #. translators: %d: HTTP status code
-#: includes/class-biolinks-instagram.php:137
+#: includes/class-biolinks-instagram.php:151
 #, php-format
 msgid "Unexpected response from Instagram (HTTP %d)"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:124
+#: includes/class-biolinks-posts-admin.php:152
 msgid "BioLinks Instagram:"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:126
+#: includes/class-biolinks-posts-admin.php:154
 msgid "Open the Instagram tab"
 msgstr ""
 
 #. translators: %s: date the Instagram access token expires
-#: includes/class-biolinks-posts-admin.php:140
+#: includes/class-biolinks-posts-admin.php:170
 #, php-format
-msgid "The Instagram connection expires on %s."
+msgid "The Instagram access token expires on %s. Press Sync now in the Instagram tab to renew it, or paste a new token under \"Replace access token\"."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:174
+#. translators: %s: time since the last successful sync, for example "3 days"
+#: includes/class-biolinks-posts-admin.php:176
+#, php-format
+msgid "Instagram posts have not synced for %s. Press Sync now in the Instagram tab."
+msgstr ""
+
+#. translators: %s: number of linked Instagram posts missing from the public page
+#: includes/class-biolinks-posts-admin.php:189
+#, php-format
+msgid "%s linked post is not on your page because its image is missing from the media library. Sync now tries to copy it again."
+msgid_plural "%s linked posts are not on your page because their images are missing from the media library. Sync now tries to copy them again."
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/class-biolinks-posts-admin.php:239
 msgid "Instagram is connected."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:175
+#: includes/class-biolinks-posts-admin.php:240
 msgid "Instagram is disconnected. Stored posts and their links are kept."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:176
+#: includes/class-biolinks-posts-admin.php:241
 msgid "Sync finished."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:177
+#: includes/class-biolinks-posts-admin.php:242
 msgid "Link saved. The post now shows on your page."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:178
+#: includes/class-biolinks-posts-admin.php:243
+msgid "Link saved. The Instagram post grid is turned off under Layout in the Appearance tab, so the post does not show on your page yet."
+msgstr ""
+
+#: includes/class-biolinks-posts-admin.php:244
 msgid "Link saved. The post image is not in the media library yet, so the post stays off your page until a sync imports it."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:179
+#: includes/class-biolinks-posts-admin.php:245
+msgid "Link saved, but Instagram sent no image for this post, so it cannot show on your page. It will appear if a later sync receives one."
+msgstr ""
+
+#: includes/class-biolinks-posts-admin.php:246
 msgid "Enter a full web address starting with http:// or https://."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:180
+#: includes/class-biolinks-posts-admin.php:247
+msgid "That web address is too long. Use one under 500 characters."
+msgstr ""
+
+#: includes/class-biolinks-posts-admin.php:248
+msgid "The link could not be saved. Try again."
+msgstr ""
+
+#: includes/class-biolinks-posts-admin.php:249
 msgid "Link removed. The post no longer shows on your page."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:186
+#: includes/class-biolinks-posts-admin.php:260
 msgid "Instagram could not be reached. Try again in a few minutes."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:201
+#: includes/class-biolinks-posts-admin.php:275
 msgid "Connect Instagram"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:203
+#: includes/class-biolinks-posts-admin.php:277
 msgid "Make sure the Instagram account is a Business or Creator account."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:204
+#: includes/class-biolinks-posts-admin.php:278
 msgid "In the Meta App Dashboard, create an app and add the \"Instagram API with Instagram Login\" product."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:205
+#: includes/class-biolinks-posts-admin.php:279
 msgid "Under \"Generate access tokens\", add the Instagram account and generate a token."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:206
+#: includes/class-biolinks-posts-admin.php:280
 msgid "Paste the token below and connect."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:212
+#: includes/class-biolinks-posts-admin.php:286
 msgid "Access token"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:215
+#: includes/class-biolinks-posts-admin.php:289
 msgid "Connect"
 msgstr ""
 
 #. translators: %s: Instagram username
-#: includes/class-biolinks-posts-admin.php:230
+#: includes/class-biolinks-posts-admin.php:304
 #, php-format
 msgid "Connected as @%s"
 msgstr ""
 
 #. translators: %s: date the Instagram access token expires
-#: includes/class-biolinks-posts-admin.php:238
+#: includes/class-biolinks-posts-admin.php:312
 #, php-format
 msgid "Access token expires on %s."
 msgstr ""
 
 #. translators: %s: time since the last sync, for example "2 hours"
-#: includes/class-biolinks-posts-admin.php:243
+#: includes/class-biolinks-posts-admin.php:317
 #, php-format
 msgid "Last sync: %s ago."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:246
+#: includes/class-biolinks-posts-admin.php:320
 msgid "Not synced yet."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:253
+#: includes/class-biolinks-posts-admin.php:327
 msgid "Sync now"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:258
+#: includes/class-biolinks-posts-admin.php:332
 msgid "Disconnect Instagram? Stored posts and their links are kept."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:258
+#: includes/class-biolinks-posts-admin.php:332
 msgid "Disconnect"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:275
+#: includes/class-biolinks-posts-admin.php:339
+msgid "Replace access token"
+msgstr ""
+
+#: includes/class-biolinks-posts-admin.php:341
+msgid "Replace token"
+msgstr ""
+
+#: includes/class-biolinks-posts-admin.php:343
+msgid "If Instagram rejects the current token or it is about to expire, generate a new one in the Meta App Dashboard and paste it here. Posts and links are kept."
+msgstr ""
+
+#: includes/class-biolinks-posts-admin.php:359
 msgid "Edit post link"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:275
+#: includes/class-biolinks-posts-admin.php:359
 msgid "Link this post"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:280
+#: includes/class-biolinks-posts-admin.php:364
 msgid "View on Instagram"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:287
+#: includes/class-biolinks-posts-admin.php:371
 msgid "Link URL"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:291
+#: includes/class-biolinks-posts-admin.php:375
 msgid "Label (optional)"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:292
+#: includes/class-biolinks-posts-admin.php:376
 msgid "Check coverage"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:294
+#: includes/class-biolinks-posts-admin.php:378
+msgid "Keep it short: about 15 characters fit on a tile on a phone."
+msgstr ""
+
+#: includes/class-biolinks-posts-admin.php:379
 msgid "Save link"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:302
-msgid "Remove this link? The post leaves your page."
+#: includes/class-biolinks-posts-admin.php:387
+msgid "Remove this link? The post leaves your page and its click history is deleted."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:302
+#: includes/class-biolinks-posts-admin.php:387
 msgid "Remove link"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:314
+#: includes/class-biolinks-posts-admin.php:399
 msgid "Instagram posts"
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:316
+#: includes/class-biolinks-posts-admin.php:401
 msgid "No posts yet. Connect Instagram and sync to see your posts here."
 msgstr ""
 
-#: includes/class-biolinks-posts-admin.php:318
+#: includes/class-biolinks-posts-admin.php:403
 msgid "Click a post to attach a link. Only linked posts show on your page."
 msgstr ""
 
 #. translators: %s: number of clicks on the post link
-#: includes/class-biolinks-posts-admin.php:328
+#: includes/class-biolinks-posts-admin.php:413
 #, php-format
 msgid "Linked, %s click"
 msgid_plural "Linked, %s clicks"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-biolinks-posts-admin.php:332
+#: includes/class-biolinks-posts-admin.php:416
+msgid "Not on your page: image missing"
+msgstr ""
+
+#: includes/class-biolinks-posts-admin.php:420
 msgid "Not on Instagram any more"
 msgstr ""
 
-#: includes/class-biolinks-sync.php:70
+#: includes/class-biolinks-sync.php:83
 msgid "Instagram is not connected. Paste an access token in the Instagram tab."
 msgstr ""
 
-#: includes/class-biolinks-sync.php:202
-msgid "Instagram rejected the access token. Generate a new token in the Meta App Dashboard and paste it in the Instagram tab."
+#. translators: %s: reason the renewal failed
+#: includes/class-biolinks-sync.php:258
+#, php-format
+msgid "The Instagram access token could not be renewed automatically: %s"
+msgstr ""
+
+#: includes/class-biolinks-sync.php:324
+msgid "Something went wrong on this site while talking to Instagram. Try Sync now again in a few minutes."
+msgstr ""
+
+#: includes/class-biolinks-sync.php:327
+msgid "Instagram rejected the access token. Generate a new token in the Meta App Dashboard and paste it under \"Replace access token\" in the Instagram tab."
 msgstr ""
 
 #: includes/icons.php:69
@@ -855,12 +925,12 @@ msgstr "Stern"
 msgid "Heart"
 msgstr "Herz"
 
-#: templates/page.php:182
+#: templates/page.php:185
 msgid "Email address"
 msgstr "E-Mail-Adresse"
 
 #. translators: %s: BioLinks plugin name wrapped in a link
-#: templates/page.php:205
+#: templates/page.php:208
 #, php-format
 msgid "Powered by %s"
 msgstr "Unterstützt von %s"
