@@ -1,0 +1,13 @@
+/.git/
+/.github/
+/.gitignore
+/.distignore
+/.superpowers/
+/build/
+/README.md
+/screenshots/
+/tools/
+/docs/
+/tests/
+/CLAUDE.md
+/Makefile

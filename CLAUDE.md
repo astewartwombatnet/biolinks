@@ -117,15 +117,17 @@ Les traductions livrées dans `languages/` sont un fallback : sur WP.org, celles
 4. `git push origin main && git push origin vX.Y.Z`
 5. Build zip :
    ```bash
-   cd /home/jerem/PhpstormProjects
-   zip -r /tmp/biolinks-X.Y.Z.zip biolinks/ -x "biolinks/.git/*" "biolinks/.github/*" "biolinks/README.md" "biolinks/screenshots/*" "biolinks/tools/*" "biolinks/CLAUDE.md" "biolinks/Makefile" "biolinks/docs/*" -q
+   rm -rf /tmp/biolinks-stage && mkdir -p /tmp/biolinks-stage/biolinks
+   rsync -a --exclude-from=/home/jerem/PhpstormProjects/biolinks/.distignore \
+     /home/jerem/PhpstormProjects/biolinks/ /tmp/biolinks-stage/biolinks/
+   cd /tmp/biolinks-stage && zip -r /tmp/biolinks-X.Y.Z.zip biolinks -q
    ```
-   Attendu : ~150 KB, 35 fichiers (depuis la 1.2.0). Sans l'exclusion `.github/*`, le zip embarque les 9 fichiers de CI et passe à 45 entrées : `--exclude='.git/'` ne couvre pas `.github/`.
+   Attendu : ~150 KB, 35 entrées (depuis la 1.2.0). Les exclusions vivent dans `.distignore`, partagé avec le staging de la CI Plugin Check et le rsync SVN (étape 7) ; `.github/scripts/check-dist.sh` vérifie qu'aucun outil du dépôt (`tests/`, fichiers cachés, `.sh`) ne fuit dans le paquet. Ne pas zipper le dépôt directement : `zip -r` suit les liens symboliques, et le banc de test crée `tests/bench/vendor/johnpbloch/wordpress-core/wp-content/plugins/biolinks` qui pointe vers le dépôt, d'où une boucle qui embarque WordPress et wp-cli des dizaines de fois.
 6. `gh release create vX.Y.Z /tmp/biolinks-X.Y.Z.zip --title "vX.Y.Z" --notes "..." --repo JeremieSamson/biolinks`
 7. Push vers WP.org SVN (plugin maintenant approuvé, toute nouvelle version passe par SVN) :
    ```bash
    cd /home/jerem/claude/open-source/biolinks-svn
-   rsync -av --delete --exclude='.git/' --exclude='.github/' --exclude='README.md' --exclude='screenshots/' --exclude='docs/' --exclude='tools/' --exclude='CLAUDE.md' --exclude='Makefile' \
+   rsync -av --delete --exclude-from=/home/jerem/PhpstormProjects/biolinks/.distignore \
      /home/jerem/PhpstormProjects/biolinks/ trunk/
    svn add --force trunk/*
    svn commit trunk -m "Release X.Y.Z"
@@ -133,7 +135,7 @@ Les traductions livrées dans `languages/` sont un fallback : sur WP.org, celles
    ```
    Credentials SVN cachés dans `~/.subversion/auth/svn.simple/` (rafraîchir via `rm -rf ~/.subversion/auth/svn.simple/` puis un `svn commit` interactif si mot de passe rotated).
 
-Exclusions zip justifiées : `.git/*` et `.github/*` (inutiles hors dépôt), `README.md` (version GitHub, `readme.txt` est la version WP.org), `screenshots/*` (WP.org serve via repo SVN assets séparé).
+Exclusions de `.distignore` justifiées : `.git/`, `.github/`, `.gitignore` et `.distignore` (inutiles hors dépôt, et Plugin Check refuse les fichiers cachés), `README.md` (version GitHub, `readme.txt` est la version WP.org), `screenshots/` (WP.org serve via repo SVN assets séparé), `tests/` (banc de test : scripts `.sh` refusés par Plugin Check, et `vendor/` local avec WordPress et wp-cli).
 
 ## Assets WP.org (banner, icon, screenshots)
 

@@ -27,6 +27,8 @@ jobs:
         run: .github/scripts/check-no-emdash.sh
       - name: JS translation files carry the right handle hash
         run: .github/scripts/check-js-translations.sh
+      - name: Shipped plugin leaves out repo-only tooling
+        run: .github/scripts/check-dist.sh
 
   lint:
     name: PHP ${{ matrix.php }}
@@ -83,15 +85,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Stage the plugin exactly as shipped
-        # Same exclusions as the release zip, so the check sees the real artifact
-        # and not the repo-only tooling. Keep in sync with CLAUDE.md.
+        # .distignore lists the repo-only paths, the same file the release zip
+        # and SVN sync in CLAUDE.md use, so the check sees the real artifact.
         run: |
           mkdir -p build/biolinks
-          rsync -a --delete \
-            --exclude='.git/' --exclude='.github/' --exclude='build/' \
-            --exclude='README.md' --exclude='screenshots/' --exclude='tools/' \
-            --exclude='docs/' --exclude='CLAUDE.md' --exclude='Makefile' \
-            ./ build/biolinks/
+          rsync -a --delete --exclude-from=.distignore ./ build/biolinks/
           echo "::group::Staged files"
           find build/biolinks -type f | sort
           echo "::endgroup::"

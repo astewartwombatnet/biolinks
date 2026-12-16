@@ -10,6 +10,16 @@ $GLOBALS['bl_assertions'] = 0;
 $GLOBALS['bl_failures'] = [];
 $GLOBALS['bl_requests'] = [];
 $GLOBALS['bl_routes'] = null;
+$GLOBALS['bl_done_called'] = false;
+
+register_shutdown_function(static function (): void {
+    if ($GLOBALS['bl_done_called']) {
+        return;
+    }
+    printf("\nFAIL test ended before bl_done() after %d assertions\n", $GLOBALS['bl_assertions']);
+    bl_print_failures();
+    exit(1);
+});
 
 function bl_assert(bool $condition, string $message): void
 {
@@ -32,17 +42,23 @@ function bl_assert_same(mixed $expected, mixed $actual, string $message): void
     }
 }
 
+function bl_print_failures(): void
+{
+    foreach ($GLOBALS['bl_failures'] as $failure) {
+        printf("  - %s\n", $failure);
+    }
+}
+
 function bl_done(): void
 {
+    $GLOBALS['bl_done_called'] = true;
     $failures = $GLOBALS['bl_failures'];
     if ($failures === []) {
         printf("ok %d assertions\n", $GLOBALS['bl_assertions']);
         return;
     }
     printf("FAIL %d of %d assertions\n", count($failures), $GLOBALS['bl_assertions']);
-    foreach ($failures as $failure) {
-        printf("  - %s\n", $failure);
-    }
+    bl_print_failures();
     exit(1);
 }
 
