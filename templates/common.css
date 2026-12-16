@@ -1,6 +1,8 @@
+/* Every one of these elements sets its own display, which beats the browser's [hidden] style. */
 .biolinks-link[hidden],
-.biolinks-section-title[hidden] {
-    display: none;
+.biolinks-section-title[hidden],
+.biolinks-post[hidden] {
+    display: none !important;
 }
 
 .biolinks-link.biolinks-link--featured {

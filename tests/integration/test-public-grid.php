@@ -245,6 +245,95 @@ BioLinks_DB::update_link($old_link, ['link_name' => $scheduled->link_name, 'link
 $tile = bl_post_anchors(bl_http('GET', $path)['body'])[0] ?? null;
 bl_assert_same(false, $tile?->hasAttribute('data-start') || $tile?->hasAttribute('hidden'), 'an unscheduled tile has no schedule attributes');
 
+// Anything that has not started yet must stay hidden on every template. A display rule on the element beats the
+// browser's own [hidden] style, so the template CSS has to hide [hidden] tiles, buttons and section titles itself.
+$new_link = BioLinks_DB::attach_link_to_ig_media(bl_media_id('new'), 'https://wombatnet.example.test/coverage', 'Check coverage');
+$upcoming = wp_date('Y-m-d H:i:s', time() + DAY_IN_SECONDS);
+BioLinks_DB::update_link($old_link, ['link_name' => $scheduled->link_name, 'link_url' => $scheduled->link_url, 'link_type' => 'post', 'starts_at' => $upcoming]);
+$upcoming_button = BioLinks_DB::insert_link(['link_name' => 'Winter sale', 'link_url' => 'https://wombatnet.example.test/sale', 'position' => 1, 'featured' => 1, 'starts_at' => $upcoming]);
+$upcoming_title = BioLinks_DB::insert_link(['link_name' => 'Coming soon', 'link_type' => 'header', 'position' => 2, 'starts_at' => $upcoming]);
+$hidden_selectors = ['.biolinks-post[hidden]', '.biolinks-link[hidden]', '.biolinks-section-title[hidden]'];
+$template_pages = [];
+foreach (['dark', 'light', 'minimal', 'colorful', 'glass'] as $template) {
+    BioLinks_DB::set_config('template', $template);
+    $html = bl_http('GET', $path)['body'];
+    $xpath = bl_xpath($html);
+    bl_assert_same(1, $xpath->query('//a[@class="biolinks-post"][@hidden]')->length, "the $template page renders the upcoming tile with hidden");
+    bl_assert_same(1, $xpath->query('//a[@data-id="' . $upcoming_button . '"][@hidden]')->length, "the $template page renders the upcoming button with hidden");
+    bl_assert_same(1, $xpath->query('//h2[@class="biolinks-section-title"][@hidden]')->length, "the $template page renders the upcoming section title with hidden");
+    $inline_css = (string) $xpath->query('//style[@id="biolinks-template-inline-css"]')->item(0)?->textContent;
+    $template_css = trim((string) preg_replace('/\s+/', ' ', (string) file_get_contents(BIOLINKS_PATH . "templates/$template.css")));
+    bl_assert(str_contains($inline_css, $template_css), "the $template stylesheet is inlined");
+    foreach ($hidden_selectors as $selector) {
+        bl_assert(
+            str_starts_with(bl_css_declarations($inline_css, $selector)['display'] ?? '', 'none'),
+            "the inlined CSS of the $template template hides $selector"
+        );
+    }
+    $template_pages[$template] = $html;
+}
+BioLinks_DB::set_config('template', 'dark');
+
+// The same check in a real browser, with JavaScript off so only the server markup and the CSS decide.
+$node = trim((string) shell_exec('command -v node 2>/dev/null'));
+$has_playwright = $node !== '' && trim((string) shell_exec('node -e "require(\'playwright\')" 2>&1')) === '';
+if (!$has_playwright) {
+    fwrite(STDERR, "SKIP  browser check of hidden tiles: node with playwright is not installed\n");
+} else {
+    $dir = trailingslashit(get_temp_dir()) . 'biolinks-hidden-' . wp_generate_password(8, false);
+    wp_mkdir_p($dir);
+    $files = [];
+    foreach ($template_pages as $template => $html) {
+        $files[$template] = "$dir/$template.html";
+        file_put_contents($files[$template], $html);
+    }
+    $script = "$dir/check.js";
+    file_put_contents($script, <<<'JS'
+const { chromium } = require('playwright');
+const fs = require('fs');
+(async () => {
+    const browser = await chromium.launch();
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    const out = {};
+    for (const file of process.argv.slice(2)) {
+        await page.setContent(fs.readFileSync(file, 'utf8'), { waitUntil: 'domcontentloaded' });
+        out[file] = await page.evaluate(() => {
+            const display = (selector) => {
+                const el = document.querySelector(selector);
+                return el ? getComputedStyle(el).display : 'missing';
+            };
+            return {
+                hiddenPost: display('a.biolinks-post[hidden]'),
+                hiddenLink: display('a.biolinks-link[hidden]'),
+                hiddenTitle: display('h2.biolinks-section-title[hidden]'),
+                shownPost: display('a.biolinks-post:not([hidden])'),
+                shownLink: display('a.biolinks-link:not([hidden])'),
+            };
+        });
+    }
+    await browser.close();
+    process.stdout.write(JSON.stringify(out));
+})().catch((e) => { process.stderr.write(String(e)); process.exit(1); });
+JS);
+    $output = (string) shell_exec(escapeshellarg($node) . ' ' . escapeshellarg($script) . ' ' . implode(' ', array_map('escapeshellarg', $files)) . ' 2>&1');
+    $displays = json_decode($output, true);
+    bl_assert(is_array($displays), 'the browser check ran: ' . $output);
+    foreach ($files as $template => $file) {
+        $seen = $displays[$file] ?? [];
+        bl_assert_same('none', $seen['hiddenPost'] ?? null, "an upcoming tile is not displayed on the $template template");
+        bl_assert_same('none', $seen['hiddenLink'] ?? null, "an upcoming button is not displayed on the $template template");
+        bl_assert_same('none', $seen['hiddenTitle'] ?? null, "an upcoming section title is not displayed on the $template template");
+        bl_assert_same('block', $seen['shownPost'] ?? null, "a live tile is displayed on the $template template");
+        bl_assert_same('flex', $seen['shownLink'] ?? null, "a live button is displayed on the $template template");
+    }
+    array_map('unlink', glob("$dir/*"));
+    rmdir($dir);
+}
+BioLinks_DB::delete_link($upcoming_button);
+BioLinks_DB::delete_link($upcoming_title);
+BioLinks_DB::update_link($old_link, ['link_name' => $scheduled->link_name, 'link_url' => $scheduled->link_url, 'link_type' => 'post']);
+
 $front_js = (string) file_get_contents(BIOLINKS_PATH . 'assets/front.js');
 bl_assert(
     str_contains($front_js, "'.biolinks-link, .biolinks-social, .biolinks-post'"),
