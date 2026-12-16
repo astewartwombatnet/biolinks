@@ -27,6 +27,7 @@ define('BIOLINKS_URL', plugin_dir_url(__FILE__));
 
 require_once BIOLINKS_PATH . 'includes/icons.php';
 require_once BIOLINKS_PATH . 'includes/class-biolinks-db.php';
+require_once BIOLINKS_PATH . 'includes/class-biolinks-instagram.php';
 require_once BIOLINKS_PATH . 'includes/class-biolinks-admin.php';
 require_once BIOLINKS_PATH . 'includes/class-biolinks-dashboard.php';
 require_once BIOLINKS_PATH . 'includes/class-biolinks-front.php';
