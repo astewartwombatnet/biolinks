@@ -87,6 +87,7 @@ function bl_reset(): void
 
     if (class_exists('BioLinks_Sync')) {
         wp_clear_scheduled_hook(BioLinks_Sync::CRON_HOOK);
+        delete_option(BioLinks_Sync::IMPORT_LOCK);
     }
 }
 

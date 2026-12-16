@@ -581,11 +581,16 @@ bl_assert_same(true, BioLinks_Sync::is_image_url('https://scontent.xx.fbcdn.net/
 bl_reset();
 BioLinks_DB::set_config('ig_token', 'tok');
 bl_stub_http(bl_routes($small_feed));
-add_option(BioLinks_Sync::IMPORT_LOCK, (string) time(), '', 'no');
+// A minute old: still well inside the lock timeout, and never equal to a time() taken during run(), so a run that
+// overwrote or released and re-took the lock would change the stored value.
+$held = (string) (time() - MINUTE_IN_SECONDS);
+bl_assert_same(true, add_option(BioLinks_Sync::IMPORT_LOCK, $held, '', 'no'), 'the other run holds the lock');
+$attachments_before = bl_attachment_count();
 $result = (new BioLinks_Sync())->run();
 bl_assert_same(0, $result['imported'], 'a run skips imports while another run holds the lock');
+bl_assert_same($attachments_before, bl_attachment_count(), 'a run that skips imports downloads no image');
 bl_assert_same(3, count(BioLinks_DB::get_ig_media_list()), 'a run that skips imports still stores the posts');
-bl_assert_same((string) time(), substr((string) get_option(BioLinks_Sync::IMPORT_LOCK), 0, 10), 'the other run keeps its lock');
+bl_assert_same($held, get_option(BioLinks_Sync::IMPORT_LOCK), 'the other run keeps its lock untouched');
 update_option(BioLinks_Sync::IMPORT_LOCK, (string) (time() - HOUR_IN_SECONDS));
 $result = (new BioLinks_Sync())->run();
 bl_assert_same(3, $result['imported'], 'a stale lock is taken over');
