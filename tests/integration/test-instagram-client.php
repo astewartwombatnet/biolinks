@@ -2,6 +2,7 @@
 require __DIR__ . '/bootstrap.php';
 
 const BL_IG = 'https://graph.instagram.com/';
+const BL_FB = 'https://graph.facebook.com/v27.0/';
 
 function bl_json(array $body, int $code = 200): array
 {
@@ -257,5 +258,180 @@ bl_assert_same(100, $e?->getCode(), 'fetch_media_item throws when the post is go
 bl_stub_http([BL_IG => static fn(): array => bl_json(['id' => '17890'])]);
 $e = bl_catch(static fn() => $api->fetch_media_item('tok', '17890'));
 bl_assert_same('Unexpected response from Instagram (HTTP 200)', $e?->getMessage(), 'fetch_media_item rejects an item without a timestamp');
+
+bl_assert_same('instagram', BioLinks_Instagram::KIND_INSTAGRAM, 'Instagram login kind');
+bl_assert_same('unified', BioLinks_Instagram::KIND_UNIFIED, 'Unified login kind');
+bl_assert_same('https://graph.facebook.com/v27.0', BioLinks_Instagram::FACEBOOK_BASE, 'Facebook Graph base is pinned to v27.0');
+
+$account = ['id' => '17841400000000001', 'username' => 'wombatnet'];
+$second_account = ['id' => '17841400000000002', 'username' => 'wombatnet_shop'];
+foreach ([
+    'no account' => [],
+    'one account' => [$account],
+    'two accounts' => [$account, $second_account],
+] as $label => $accounts) {
+    bl_stub_http([BL_FB . 'me/assigned_instagram_accounts?' => static fn(): array => bl_json(['data' => $accounts])]);
+    bl_assert_same($accounts, $api->fetch_unified_accounts('EAAtok'), "fetch_unified_accounts returns $label");
+    $urls = bl_request_urls();
+    bl_assert_same(1, count($urls), "fetch_unified_accounts with $label makes one request");
+    bl_assert(
+        str_starts_with($urls[0] ?? '', BL_FB . 'me/assigned_instagram_accounts?fields=id,username')
+            && str_contains($urls[0] ?? '', 'access_token=EAAtok'),
+        'fetch_unified_accounts requests /me/assigned_instagram_accounts with the token: ' . ($urls[0] ?? '')
+    );
+}
+
+bl_stub_http([
+    BL_FB . 'me/assigned_instagram_accounts?' => static fn(): array => bl_json([
+        'data' => [$account, ['id' => '17841400000000003'], ['username' => 'no_id'], ['id' => ['x'], 'username' => 'bad'], 'junk'],
+        'paging' => ['next' => BL_FB . 'accounts-page-2?after=x'],
+    ]),
+    BL_FB . 'accounts-page-2?' => static fn(): array => bl_json(['data' => [$second_account]]),
+]);
+bl_assert_same(
+    [$account, $second_account],
+    $api->fetch_unified_accounts('EAAtok'),
+    'fetch_unified_accounts follows paging.next and skips entries without an id and a username'
+);
+bl_assert_same(2, count(bl_request_urls()), 'fetch_unified_accounts reads both pages');
+
+bl_stub_http([BL_FB . 'me/assigned_instagram_accounts?' => static fn(): array => bl_json([
+    'data' => [$account],
+    'paging' => ['next' => BL_FB . 'me/assigned_instagram_accounts?after=x'],
+])]);
+bl_assert_same([$account], $api->fetch_unified_accounts('EAAtok'), 'fetch_unified_accounts lists an account repeated across pages once');
+bl_assert_same(10, count(bl_request_urls()), 'fetch_unified_accounts makes at most 10 requests');
+
+bl_stub_http([BL_FB . '17841400000000001?' => static fn(): array => bl_json($account)]);
+bl_assert_same($account, $api->fetch_unified_account('EAAtok', '17841400000000001'), 'fetch_unified_account returns id and username');
+$urls = bl_request_urls();
+bl_assert(
+    str_starts_with($urls[0] ?? '', BL_FB . '17841400000000001?fields=id,username')
+        && str_contains($urls[0] ?? '', 'access_token=EAAtok'),
+    'fetch_unified_account requests /{id}?fields=id,username: ' . ($urls[0] ?? '')
+);
+bl_stub_http([BL_FB => static fn(): array => bl_json(['id' => '17841400000000001'])]);
+$e = bl_catch(static fn() => $api->fetch_unified_account('EAAtok', '17841400000000001'));
+bl_assert_same('Unexpected response from Instagram (HTTP 200)', $e?->getMessage(), 'fetch_unified_account rejects an account without a username');
+
+$unified_media = BL_FB . '17841400000000001/media?fields=' . BioLinks_Instagram::MEDIA_FIELDS . '&limit=25';
+bl_stub_http([
+    $unified_media => static fn(): array => bl_json(bl_media_page(1, 25, BL_FB . '17841400000000001/media?after=x')),
+    BL_FB . '17841400000000001/media?after=x' => static fn(): array => bl_json(bl_media_page(26, 10, null)),
+]);
+$media = $api->fetch_media('EAAtok', 50, 'unified', '17841400000000001');
+bl_assert_same(35, count($media), 'unified fetch_media follows paging.next on graph.facebook.com');
+$urls = bl_request_urls();
+bl_assert(
+    str_starts_with($urls[0] ?? '', $unified_media . '&') && str_contains($urls[0] ?? '', 'access_token=EAAtok'),
+    'unified fetch_media requests /{account}/media with the media fields and limit=25: ' . ($urls[0] ?? '')
+);
+bl_assert_same(BL_FB . '17841400000000001/media?after=x', $urls[1] ?? null, 'unified second request is paging.next');
+bl_assert_same('m1', $media[0]['ig_id'] ?? null, 'unified items are normalised');
+
+foreach ([BL_IG . 'me/media?after=x', 'https://evil.example/media?after=x', 'https://graph.facebook.com:8443/v27.0/x?after=x', 'http://graph.facebook.com/v27.0/x?after=x'] as $next) {
+    bl_stub_http([
+        $unified_media => static fn(): array => bl_json(bl_media_page(1, 25, $next)),
+        BL_IG => static fn(): array => bl_json(bl_media_page(100, 25, null)),
+        'https://evil.example/' => static fn(): array => bl_json(bl_media_page(100, 25, null)),
+        'https://graph.facebook.com:8443/' => static fn(): array => bl_json(bl_media_page(100, 25, null)),
+        'http://graph.facebook.com/' => static fn(): array => bl_json(bl_media_page(100, 25, null)),
+    ]);
+    bl_assert_same(25, count($api->fetch_media('EAAtok', 50, 'unified', '17841400000000001')), "unified paging.next $next is not followed");
+    bl_assert_same(1, count(bl_request_urls()), "unified paging.next $next is not requested");
+}
+
+bl_stub_http([
+    BL_IG . 'me/media?' => static fn(): array => bl_json(bl_media_page(1, 25, BL_FB . '17841400000000001/media?after=x')),
+    BL_FB => static fn(): array => bl_json(bl_media_page(100, 25, null)),
+]);
+bl_assert_same(25, count($api->fetch_media('IGtok', 50)), 'Instagram paging.next on graph.facebook.com is not followed');
+$urls = bl_request_urls();
+bl_assert_same(1, count($urls), 'Instagram paging.next on graph.facebook.com is not requested');
+bl_assert_same(
+    BL_IG . 'me/media?fields=' . BioLinks_Instagram::MEDIA_FIELDS . '&limit=25&access_token=IGtok',
+    $urls[0] ?? null,
+    'the Instagram kind still requests graph.instagram.com/me/media exactly as before'
+);
+
+bl_stub_http([
+    $unified_media => static fn(): array => bl_json(bl_media_page(1, 0, BL_FB . '17841400000000001/media?after=1')),
+    BL_FB . '17841400000000001/media?after=1' => static fn(): array => bl_json(bl_media_page(1, 3, null)),
+]);
+$media = $api->fetch_media('EAAtok', 50, 'unified', '17841400000000001');
+bl_assert_same(3, count($media), 'unified fetch_media keeps following after an empty page with a next');
+bl_assert_same(2, count(bl_request_urls()), 'an empty unified page with a next makes a second request');
+
+bl_stub_http([BL_FB . '17841400000000001/media?' => static fn(): array => bl_json(bl_media_page(1, 0, BL_FB . '17841400000000001/media?after=x'))]);
+$media = null;
+$e = bl_catch(static function () use ($api, &$media): void {
+    $media = $api->fetch_media('EAAtok', 50, 'unified', '17841400000000001');
+});
+bl_assert_same(null, $e?->getMessage(), 'endless unified paging does not throw');
+bl_assert_same([], $media, 'endless empty unified pages return nothing');
+bl_assert_same(10, count(bl_request_urls()), 'unified paging stops after 10 requests');
+
+bl_stub_http([BL_FB . '1790?' => static fn(): array => bl_json(bl_media_item(9, ['id' => '1790']))]);
+$item = $api->fetch_media_item('EAAtok', '1790', 'unified');
+bl_assert_same('1790', $item['ig_id'] ?? null, 'unified fetch_media_item returns the post');
+bl_assert_same(
+    BL_FB . '1790?fields=' . BioLinks_Instagram::MEDIA_FIELDS . '&access_token=EAAtok',
+    bl_request_urls()[0] ?? null,
+    'unified fetch_media_item asks graph.facebook.com for the one post'
+);
+
+$bare = bl_media_item(11, ['id' => '1791', 'media_type' => 'VIDEO']);
+unset($bare['caption'], $bare['media_url']);
+bl_stub_http([BL_FB . '1791?' => static fn(): array => bl_json($bare)]);
+$item = $api->fetch_media_item('EAAtok', '1791', 'unified');
+bl_assert_same('', $item['caption'] ?? null, 'a caption-less unified item has an empty caption');
+bl_assert_same('', $item['image_url'] ?? null, 'a unified video without thumbnail_url has an empty image_url');
+
+foreach ([
+    'expires_at 0' => [bl_json(['data' => ['is_valid' => true, 'expires_at' => 0]]), 0],
+    'a timestamp' => [bl_json(['data' => ['is_valid' => true, 'expires_at' => 1900000000]]), 1900000000],
+    'an error body' => [bl_json(['error' => ['message' => 'Unsupported request', 'code' => 100]], 400), null],
+    'is_valid false' => [bl_json(['data' => ['is_valid' => false, 'expires_at' => 1900000000]]), null],
+    'no expires_at' => [bl_json(['data' => ['is_valid' => true]]), null],
+    'a WP_Error' => [new WP_Error('http_request_failed', 'timed out'), null],
+] as $label => [$response, $expected]) {
+    bl_stub_http([BL_FB . 'debug_token?' => static fn(): array|WP_Error => $response]);
+    bl_assert_same($expected, $api->inspect_token_expiry('EAAtok'), "inspect_token_expiry with $label");
+    bl_assert_same(
+        BL_FB . 'debug_token?input_token=EAAtok&access_token=EAAtok',
+        bl_request_urls()[0] ?? null,
+        "inspect_token_expiry with $label asks debug_token about the token itself"
+    );
+}
+
+foreach ([102 => [true, false], 190 => [true, false], 10 => [false, true], 200 => [false, true], 299 => [false, true], 4 => [false, false], 300 => [false, false], 0 => [false, false]] as $code => [$auth, $permission]) {
+    $e = new BioLinks_Instagram_Exception('x', $code);
+    bl_assert_same($auth, $e->is_auth_error(), "code $code is_auth_error");
+    bl_assert_same($permission, $e->is_permission_error(), "code $code is_permission_error");
+}
+
+$echoed = 'EAAsecret123';
+foreach ([
+    'a Graph error' => static fn(): array => bl_json(['error' => ['message' => "Malformed access token $echoed", 'code' => 190]], 400),
+    'a URL-encoded Graph error' => static fn(): array => bl_json(['error' => ['message' => 'Bad token ' . rawurlencode("$echoed+/="), 'code' => 190]], 400),
+    'a WP_Error' => static fn(): WP_Error => new WP_Error('http_request_failed', "cURL error 28 for access_token=$echoed"),
+] as $label => $handler) {
+    bl_stub_http([BL_FB => $handler, BL_IG => $handler]);
+    $token = str_contains($label, 'URL-encoded') ? "$echoed+/=" : $echoed;
+    foreach ([
+        'fetch_unified_accounts' => static fn() => $api->fetch_unified_accounts($token),
+        'unified fetch_media' => static fn() => $api->fetch_media($token, 50, 'unified', '17841400000000001'),
+        'fetch_profile' => static fn() => $api->fetch_profile($token),
+    ] as $method => $call) {
+        $e = bl_catch($call);
+        bl_assert($e !== null, "$method with $label throws");
+        bl_assert(!str_contains((string) $e?->getMessage(), $echoed), "$method with $label: the message does not contain the token: " . $e?->getMessage());
+        bl_assert(str_contains((string) $e?->getMessage(), '[token]'), "$method with $label: the token is replaced with [token]");
+    }
+}
+
+bl_stub_http([BL_IG => static fn(): array => bl_json(['error' => ['message' => 'The access token is not valid', 'code' => 190]], 400)]);
+$e = bl_catch(static fn() => $api->fetch_profile('tok'));
+bl_assert_same('The access token is not valid', $e?->getMessage(), 'redaction leaves a word that merely contains the token alone');
 
 bl_done();

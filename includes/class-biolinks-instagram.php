@@ -9,62 +9,122 @@ final class BioLinks_Instagram_Exception extends RuntimeException
 {
     public function is_auth_error(): bool
     {
-        return $this->getCode() === 190;
+        return in_array($this->getCode(), [102, 190], true);
+    }
+
+    public function is_permission_error(): bool
+    {
+        $code = $this->getCode();
+        return $code === 10 || ($code >= 200 && $code <= 299);
     }
 }
 
 class BioLinks_Instagram
 {
     public const API_BASE = 'https://graph.instagram.com';
+    public const FACEBOOK_BASE = 'https://graph.facebook.com/v27.0';
     public const MEDIA_FIELDS = 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp';
+    public const KIND_INSTAGRAM = 'instagram';
+    public const KIND_UNIFIED = 'unified';
 
     private const PAGE_SIZE = 25;
+    private const MAX_PAGES = 10;
 
     public function fetch_profile(#[\SensitiveParameter] string $token): array
     {
-        $data = $this->get(self::API_BASE . '/me?fields=id,username&access_token=' . rawurlencode($token));
+        $data = $this->get(self::API_BASE . '/me?fields=id,username&access_token=' . rawurlencode($token), $token);
 
-        if (!isset($data['id'], $data['username']) || !is_scalar($data['id']) || !is_scalar($data['username'])) {
+        $account = $this->normalize_account($data);
+        if ($account === null) {
             throw $this->unexpected(200);
         }
 
-        return ['id' => (string) $data['id'], 'username' => (string) $data['username']];
+        return $account;
     }
 
-    public function fetch_media(#[\SensitiveParameter] string $token, int $limit): array
+    public function fetch_unified_accounts(#[\SensitiveParameter] string $token): array
     {
-        $items = [];
-        $url = self::API_BASE . '/me/media?fields=' . self::MEDIA_FIELDS . '&limit=' . self::PAGE_SIZE
+        $accounts = [];
+        $url = self::FACEBOOK_BASE . '/me/assigned_instagram_accounts?fields=id,username&limit=' . self::PAGE_SIZE
             . '&access_token=' . rawurlencode($token);
 
-        while ($url !== '' && count($items) < $limit) {
-            $data = $this->get($url);
-            $page = is_array($data['data'] ?? null) ? $data['data'] : [];
-            if ($page === []) {
-                break;
+        foreach ($this->pages($url, self::FACEBOOK_BASE, $token, false) as $page) {
+            foreach ($page as $raw) {
+                $account = is_array($raw) ? $this->normalize_account($raw) : null;
+                if ($account !== null) {
+                    $accounts[$account['id']] = $account;
+                }
             }
+        }
 
+        return array_values($accounts);
+    }
+
+    public function fetch_unified_account(#[\SensitiveParameter] string $token, string $account_id): array
+    {
+        $data = $this->get(
+            self::FACEBOOK_BASE . '/' . rawurlencode($account_id) . '?fields=id,username&access_token=' . rawurlencode($token),
+            $token
+        );
+
+        $account = $this->normalize_account($data);
+        if ($account === null) {
+            throw $this->unexpected(200);
+        }
+
+        return $account;
+    }
+
+    public function fetch_media(
+        #[\SensitiveParameter] string $token,
+        int $limit,
+        string $kind = self::KIND_INSTAGRAM,
+        string $account_id = ''
+    ): array {
+        if ($limit <= 0) {
+            return [];
+        }
+
+        if ($kind === self::KIND_UNIFIED) {
+            if ($account_id === '') {
+                throw new InvalidArgumentException('A Unified login token needs an Instagram account ID.');
+            }
+            $base = self::FACEBOOK_BASE;
+            $path = '/' . rawurlencode($account_id) . '/media';
+        } else {
+            $base = self::API_BASE;
+            $path = '/me/media';
+        }
+
+        $items = [];
+        $url = $base . $path . '?fields=' . self::MEDIA_FIELDS . '&limit=' . self::PAGE_SIZE
+            . '&access_token=' . rawurlencode($token);
+
+        // graph.facebook.com may answer an empty page that still has a next cursor; the Instagram login route keeps its original stop.
+        foreach ($this->pages($url, $base, $token, $kind !== self::KIND_UNIFIED) as $page) {
             foreach ($page as $raw) {
                 $item = is_array($raw) ? $this->normalize_media($raw) : null;
                 if ($item !== null) {
                     $items[] = $item;
                 }
                 if (count($items) >= $limit) {
-                    break;
+                    return $items;
                 }
             }
-
-            $next = $data['paging']['next'] ?? '';
-            $url = is_string($next) && $this->is_api_url($next) ? $next : '';
         }
 
         return $items;
     }
 
-    public function fetch_media_item(#[\SensitiveParameter] string $token, string $ig_id): array
-    {
+    public function fetch_media_item(
+        #[\SensitiveParameter] string $token,
+        string $ig_id,
+        string $kind = self::KIND_INSTAGRAM
+    ): array {
+        $base = $kind === self::KIND_UNIFIED ? self::FACEBOOK_BASE : self::API_BASE;
         $data = $this->get(
-            self::API_BASE . '/' . rawurlencode($ig_id) . '?fields=' . self::MEDIA_FIELDS . '&access_token=' . rawurlencode($token)
+            $base . '/' . rawurlencode($ig_id) . '?fields=' . self::MEDIA_FIELDS . '&access_token=' . rawurlencode($token),
+            $token
         );
 
         $item = $this->normalize_media($data);
@@ -75,10 +135,32 @@ class BioLinks_Instagram
         return $item;
     }
 
+    public function inspect_token_expiry(#[\SensitiveParameter] string $token): ?int
+    {
+        $encoded = rawurlencode($token);
+        try {
+            $data = $this->get(self::FACEBOOK_BASE . '/debug_token?input_token=' . $encoded . '&access_token=' . $encoded, $token);
+        } catch (BioLinks_Instagram_Exception) {
+            // debug_token on the token itself is undocumented and Meta may refuse it; the expiry is then unknown.
+            return null;
+        }
+
+        $info = is_array($data['data'] ?? null) ? $data['data'] : [];
+        $expires_at = $info['expires_at'] ?? null;
+        $readable = is_int($expires_at) || (is_string($expires_at) && ctype_digit($expires_at));
+        if (($info['is_valid'] ?? null) === false || !$readable) {
+            return null;
+        }
+
+        $expires_at = (int) $expires_at;
+        return $expires_at >= 0 ? $expires_at : null;
+    }
+
     public function refresh_token(#[\SensitiveParameter] string $token): array
     {
         $data = $this->get(
-            self::API_BASE . '/refresh_access_token?grant_type=ig_refresh_token&access_token=' . rawurlencode($token)
+            self::API_BASE . '/refresh_access_token?grant_type=ig_refresh_token&access_token=' . rawurlencode($token),
+            $token
         );
 
         $new_token = is_string($data['access_token'] ?? null) ? trim($data['access_token']) : '';
@@ -90,6 +172,35 @@ class BioLinks_Instagram
         return ['token' => $new_token, 'expires_at' => time() + $expires_in];
     }
 
+    private function pages(
+        #[\SensitiveParameter] string $url,
+        string $base,
+        #[\SensitiveParameter] string $token,
+        bool $stop_when_empty
+    ): Generator {
+        for ($requests = 0; $url !== '' && $requests < self::MAX_PAGES; $requests++) {
+            $data = $this->get($url, $token);
+            $page = is_array($data['data'] ?? null) ? $data['data'] : [];
+            if ($page === [] && $stop_when_empty) {
+                return;
+            }
+
+            yield $page;
+
+            $next = $data['paging']['next'] ?? '';
+            $url = is_string($next) && $this->is_api_url($next, $base) ? $next : '';
+        }
+    }
+
+    private function normalize_account(array $raw): ?array
+    {
+        if (!isset($raw['id'], $raw['username']) || !is_scalar($raw['id']) || !is_scalar($raw['username'])) {
+            return null;
+        }
+
+        return ['id' => (string) $raw['id'], 'username' => (string) $raw['username']];
+    }
+
     private function normalize_media(array $raw): ?array
     {
         $ig_id = isset($raw['id']) && is_scalar($raw['id']) ? (string) $raw['id'] : '';
@@ -98,36 +209,40 @@ class BioLinks_Instagram
             return null;
         }
 
-        $media_type = (string) ($raw['media_type'] ?? '');
-        $image_url = $media_type === 'VIDEO' ? ($raw['thumbnail_url'] ?? '') : ($raw['media_url'] ?? '');
+        $media_type = $this->scalar_string($raw, 'media_type');
 
         return [
             'ig_id' => $ig_id,
-            'caption' => (string) ($raw['caption'] ?? ''),
+            'caption' => $this->scalar_string($raw, 'caption'),
             'media_type' => $media_type,
-            'image_url' => (string) $image_url,
-            'permalink' => (string) ($raw['permalink'] ?? ''),
+            'image_url' => $this->scalar_string($raw, $media_type === 'VIDEO' ? 'thumbnail_url' : 'media_url'),
+            'permalink' => $this->scalar_string($raw, 'permalink'),
             'posted_at' => gmdate('Y-m-d H:i:s', $timestamp),
         ];
     }
 
-    private function is_api_url(string $url): bool
+    private function scalar_string(array $raw, string $key): string
+    {
+        return isset($raw[$key]) && is_scalar($raw[$key]) ? (string) $raw[$key] : '';
+    }
+
+    private function is_api_url(string $url, string $base): bool
     {
         $parts = wp_parse_url($url);
         return is_array($parts)
             && ($parts['scheme'] ?? '') === 'https'
             && !isset($parts['port'])
-            && ($parts['host'] ?? '') === (string) wp_parse_url(self::API_BASE, PHP_URL_HOST);
+            && ($parts['host'] ?? '') === (string) wp_parse_url($base, PHP_URL_HOST);
     }
 
-    private function get(#[\SensitiveParameter] string $url): array
+    private function get(#[\SensitiveParameter] string $url, #[\SensitiveParameter] string $token): array
     {
         $response = wp_remote_get($url, ['timeout' => 15]);
 
         if (is_wp_error($response)) {
             /* translators: %s: error message from the HTTP transport */
             $message = sprintf(__('Could not reach Instagram: %s', 'biolinks'), $response->get_error_message());
-            throw new BioLinks_Instagram_Exception($message); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
+            throw new BioLinks_Instagram_Exception($this->redact($message, $token)); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
         }
 
         $code = (int) wp_remote_retrieve_response_code($response);
@@ -135,7 +250,7 @@ class BioLinks_Instagram
 
         $error = is_array($data) ? ($data['error'] ?? null) : null;
         if (is_array($error) && is_string($error['message'] ?? null) && $error['message'] !== '') {
-            throw new BioLinks_Instagram_Exception($error['message'], (int) ($error['code'] ?? 0)); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
+            throw new BioLinks_Instagram_Exception($this->redact($error['message'], $token), (int) ($error['code'] ?? 0)); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
         }
 
         if ($code !== 200 || !is_array($data)) {
@@ -143,6 +258,23 @@ class BioLinks_Instagram
         }
 
         return $data;
+    }
+
+    private function redact(string $message, #[\SensitiveParameter] string $token): string
+    {
+        if ($token === '') {
+            return $message;
+        }
+
+        // Meta sometimes echoes the token back in its error text, raw or as it appeared in the query string.
+        // Only a whole run is replaced, so a short test token never rewrites a word such as "token".
+        $forms = array_map(
+            static fn(string $form): string => preg_quote($form, '/'),
+            array_unique([$token, rawurlencode($token), urlencode($token)])
+        );
+        $redacted = preg_replace('/(?<![A-Za-z0-9])(?:' . implode('|', $forms) . ')(?![A-Za-z0-9])/', '[token]', $message);
+
+        return is_string($redacted) ? $redacted : '';
     }
 
     private function unexpected(int $code): BioLinks_Instagram_Exception
