@@ -70,14 +70,16 @@ Meta offers two routes. Apps created since late October 2026 only offer the firs
 #### New Meta app: API setup with Unified login
 
 1. Make sure the Instagram account is a Business or Creator account and belongs to your business portfolio.
-2. Make sure the Meta app is owned by that portfolio (in Meta Business Suite: **Settings > Accounts > Apps > Add > Connect an app ID**) and has the "Manage messaging & content on Instagram" use case.
+2. Make sure the Meta app is owned by that portfolio and has the "Manage messaging & content on Instagram" use case. In Meta Business Suite go to **Settings > Accounts > Apps > Add > Connect an app ID** and enter the App ID from **App settings > Basic** in the Meta App Dashboard. Meta then sends the app's admins a request: accept it in the Meta App Dashboard before going on. If **API setup with Unified login** is missing in the next step, the portfolio does not own the app yet.
 3. In the app, go to **Use cases > Manage messaging & content on Instagram > Customize > API setup with Unified login**.
 4. Create a configuration and check that its preview says the token never expires. Keep the `instagram_basic` permission (remove the others if Meta allows it) and enter your website address as the redirect URL.
 5. Under "Generate access tokens", add the Instagram account as an Instagram Tester, then accept the invite on instagram.com (**Settings > Website permissions > Apps and websites > Tester Invites**).
 6. Leave "Require App Secret" turned off, then press **Generate token** and copy the token.
 7. Paste the token in **BioLinks > Instagram** and click **Connect**.
 
-If connecting says the token gives access to no Instagram account or to several, open **Instagram account ID (only if BioLinks asks for it)** under the token field, enter the account ID (shown next to the account under "Generate access tokens", or listed in the error), and connect again.
+If connecting says the token gives access to no Instagram account or to several, or that Meta could not list its accounts, open **Instagram account ID (only if BioLinks asks for it)** under the token field, enter the account ID (the one the error lists, or else the one shown next to the account under "Generate access tokens"), and connect again. BioLinks keeps that ID in the **Replace access token** form, so a later token for the same account connects without typing it again. If the ID is wrong, the error says Meta found no account with that ID.
+
+If connecting says Meta could not list the Instagram accounts of the token, the token is most likely a Facebook user token rather than a system user token: pick a configuration whose preview shows a **System-user access token** and generate a new token.
 
 #### Older Meta app: API setup with Instagram login
 
@@ -97,7 +99,7 @@ Stray spaces are trimmed. A token Meta refuses is not stored, and the tab says w
 The Instagram tab shows the token's expiry and when the last sync ran. A "BioLinks Instagram" warning appears across the admin when the last sync or token renewal failed, the token expires within 7 days, no sync has succeeded for 2 days, or a linked post is missing its image. The page itself keeps showing the posts it already has, but new posts stop arriving.
 
 - **Instagram rejected the token** (expired, revoked, or the Instagram password changed): generate a new token in the Meta App Dashboard and paste it under **Replace access token** in the Instagram tab. Stored posts and their links are kept, also when the new token is of the other kind.
-- **Meta refused access to the Instagram posts:** the token's configuration lacks the `instagram_basic` permission. Add it, then generate a new token.
+- **Meta refused access:** the message ends with what Meta said, which names the real cause. If Meta says the account type is not business or creator, switch the Instagram account to a professional (Business or Creator) account. For a Unified login token, the message also suggests checking that the token's configuration includes the `instagram_basic` permission; add it if it is missing, then generate a new token.
 - **The token expires soon:** for a Unified login token, generate a new token and paste it under **Replace access token**.
 - **The token could not be renewed, or expires soon** (Instagram login): click **Sync now** to try the renewal again. If it still fails, paste a new token under **Replace access token**. Also check that the site's scheduled tasks run (WP-Cron needs site visits, or a real cron job calling `wp-cron.php`).
 - **No sync for 2 days:** the scheduled sync is not running. Click **Sync now** (it also puts the schedule back) and check WP-Cron as above.

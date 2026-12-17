@@ -7,6 +7,29 @@ if (!defined('ABSPATH')) {
 
 final class BioLinks_Instagram_Exception extends RuntimeException
 {
+    // Meta's "try again later" codes: unknown error, service down, and the rate limits.
+    private const TRANSIENT_CODES = [1, 2, 4, 17, 32, 341, 613];
+
+    private string $kind;
+    private bool $transient;
+
+    public function __construct(string $message = '', int $code = 0, string $kind = '', bool $transient = false)
+    {
+        parent::__construct($message, $code);
+        $this->kind = $kind;
+        $this->transient = $transient;
+    }
+
+    public function kind(): string
+    {
+        return $this->kind;
+    }
+
+    public function is_transient(): bool
+    {
+        return $this->transient || in_array($this->getCode(), self::TRANSIENT_CODES, true);
+    }
+
     public function is_auth_error(): bool
     {
         return in_array($this->getCode(), [102, 190], true);
@@ -199,6 +222,10 @@ class BioLinks_Instagram
         if (!isset($raw['id'], $raw['username']) || !is_scalar($raw['id']) || !is_scalar($raw['username'])) {
             return null;
         }
+        // The account ID goes into request paths; Instagram account IDs are digits.
+        if (!ctype_digit((string) $raw['id'])) {
+            return null;
+        }
 
         return ['id' => (string) $raw['id'], 'username' => (string) $raw['username']];
     }
@@ -207,7 +234,8 @@ class BioLinks_Instagram
     {
         $ig_id = isset($raw['id']) && is_scalar($raw['id']) ? (string) $raw['id'] : '';
         $timestamp = is_string($raw['timestamp'] ?? null) ? strtotime($raw['timestamp']) : false;
-        if ($ig_id === '' || $timestamp === false) {
+        // The post ID goes into request paths, so "." and "/" must never get through.
+        if (preg_match('/^[A-Za-z0-9_-]+$/', $ig_id) !== 1 || $timestamp === false) {
             return null;
         }
 
@@ -239,24 +267,38 @@ class BioLinks_Instagram
 
     private function get(#[\SensitiveParameter] string $url, #[\SensitiveParameter] string $token): array
     {
-        $response = wp_remote_get($url, ['timeout' => 15]);
+        // A redirect could lead to a host outside the two Graph API hosts this client may call.
+        $response = wp_remote_get($url, ['timeout' => 15, 'redirection' => 0]);
+        $kind = wp_parse_url($url, PHP_URL_HOST) === wp_parse_url(self::FACEBOOK_BASE, PHP_URL_HOST)
+            ? self::KIND_UNIFIED
+            : self::KIND_INSTAGRAM;
 
         if (is_wp_error($response)) {
             /* translators: %s: error message from the HTTP transport */
             $message = sprintf(__('Could not reach Instagram: %s', 'biolinks'), $response->get_error_message());
-            throw new BioLinks_Instagram_Exception($this->redact($message, $token)); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
+            throw new BioLinks_Instagram_Exception($this->redact($message, $token), 0, $kind, true); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
         }
 
         $code = (int) wp_remote_retrieve_response_code($response);
         $data = json_decode(wp_remote_retrieve_body($response), true);
 
         $error = is_array($data) ? ($data['error'] ?? null) : null;
-        if (is_array($error) && is_string($error['message'] ?? null) && $error['message'] !== '') {
-            throw new BioLinks_Instagram_Exception($this->redact($error['message'], $token), (int) ($error['code'] ?? 0)); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
+        if (is_array($error)) {
+            // error_user_msg is the text Meta writes for people, often more specific than message.
+            $parts = [];
+            foreach (['message', 'error_user_msg'] as $key) {
+                if (is_string($error[$key] ?? null) && trim($error[$key]) !== '') {
+                    $parts[] = trim($error[$key]);
+                }
+            }
+            if ($parts !== []) {
+                $message = implode(' ', array_unique($parts));
+                throw new BioLinks_Instagram_Exception($this->redact($message, $token), (int) ($error['code'] ?? 0), $kind); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
+            }
         }
 
         if ($code !== 200 || !is_array($data)) {
-            throw $this->unexpected($code); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
+            throw $this->unexpected($code, $kind); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
         }
 
         return $data;
@@ -275,23 +317,23 @@ class BioLinks_Instagram
             urlencode($token), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.urlencode_urlencode -- matches a form-encoded echo of the token.
             rawurlencode(rawurlencode($token)),
         ]);
-        usort($forms, static fn(string $a, string $b): int => strlen($b) <=> strlen($a));
+        usort($forms, static fn(#[\SensitiveParameter] string $a, #[\SensitiveParameter] string $b): int => strlen($b) <=> strlen($a));
 
         if (strlen($token) >= self::REDACT_ANYWHERE_LENGTH) {
             return str_ireplace($forms, '[token]', $message);
         }
 
         // Only the short tokens of the test suite get here: whole runs only, so "tok" never rewrites the word "token".
-        $quoted = array_map(static fn(string $form): string => preg_quote($form, '/'), $forms);
+        $quoted = array_map(static fn(#[\SensitiveParameter] string $form): string => preg_quote($form, '/'), $forms);
         $redacted = preg_replace('/(?<![A-Za-z0-9])(?:' . implode('|', $quoted) . ')(?![A-Za-z0-9])/i', '[token]', $message);
 
         return is_string($redacted) ? $redacted : str_ireplace($forms, '[token]', $message);
     }
 
-    private function unexpected(int $code): BioLinks_Instagram_Exception
+    private function unexpected(int $code, string $kind = ''): BioLinks_Instagram_Exception
     {
         /* translators: %d: HTTP status code */
         $message = sprintf(__('Unexpected response from Instagram (HTTP %d)', 'biolinks'), $code);
-        return new BioLinks_Instagram_Exception($message); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
+        return new BioLinks_Instagram_Exception($message, 0, $kind, $code === 429 || $code >= 500); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
     }
 }

@@ -100,7 +100,7 @@
   - `expires_soon()` is false for `''`, `'never'` and `'0'`, and true for a timestamp within 7 days.
   - Legacy: a connected site with no `ig_token_kind` row syncs through `graph.instagram.com` and renews as before.
   - Redaction: a sync where Meta's error message contains the token stores an `ig_last_error` without it.
-  - A permission error (code 10) gives a message naming `instagram_basic`.
+  - A permission error (code 10) gives a message naming `instagram_basic`, followed by Meta's text. (Review follow-up: only for Unified tokens, judged by the kind of the API that answered; "not business or creator" gets the account type advice instead.)
   - Switching kinds: rows linked under Instagram login with IDs `A1`, `A2`, then a unified sync returning the same permalinks with IDs `B1`, `B2`: the rows are re-keyed, links and their click rows are intact, nothing is flagged missing, `added` is 0.
   - `disconnect()` clears `ig_token_kind` and `ig_account_id`.
   In `test-db-ig-media.php`: `rekey_ig_media_by_permalink` updates only when the new ID is unknown and exactly one row has that non-empty permalink; returns false otherwise (empty permalink, new ID already present).
@@ -114,7 +114,7 @@
   - `sync()`: before upserting an item whose `ig_id` is not known, call `rekey_ig_media_by_permalink()`; when it returns true treat the item as known.
   - `maybe_refresh_token()` returns false immediately for the Unified kind.
   - `expires_soon()` uses `token_expiry()` and is true only for a positive timestamp within `WARN_WINDOW`.
-  - `describe()`: permission errors get "Meta refused access to the Instagram posts. Check that the token's configuration includes the instagram_basic permission, then generate a new token." Auth wording stays.
+  - `describe()`: permission errors from graph.facebook.com get "Meta refused access to the Instagram posts. Check that the token's configuration includes the instagram_basic permission, then generate a new token. Meta said: %s". Instagram login permission errors keep Meta's wording. Auth wording stays. (Review follow-up: the exception carries the kind of the API that answered, and `describe()` uses it before the stored kind.)
 
 - [ ] **Step 4: Run** `tests/run.sh`. Expected: every file PASS.
 

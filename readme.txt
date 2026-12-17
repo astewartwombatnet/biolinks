@@ -104,6 +104,8 @@ In the Appearance tab, enable the newsletter form and paste the form action URL 
 * Added: the Instagram tab explains both Meta routes, Unified login first, and shows whether a Unified login token expires.
 * Fix: a token that never expires no longer counts as expiring soon.
 * Fix: Meta's error messages are stored and shown with the access token removed.
+* Fix: when Meta refuses access, the message keeps Meta's own reason and gives advice for the likely cause (account type, missing instagram_basic permission, a token that is not a system user token, or a wrong Instagram account ID).
+* Fix: the Instagram client never follows a redirect, so it only ever talks to graph.instagram.com and graph.facebook.com.
 
 = 1.3.0 =
 * New: Instagram post grid: link Instagram posts from WordPress and show them as a grid on the page.

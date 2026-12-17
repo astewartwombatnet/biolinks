@@ -1070,6 +1070,117 @@ foreach (['run' => false, 'connect' => true] as $how => $through_connect) {
     bl_assert_same([$link1, $link2], bl_public_link_ids(), "switching kinds by $how keeps both posts on the page");
 }
 
+// Permission errors keep Meta's own words, whatever the kind, so staff can tell its causes apart.
+$account_type = '(#10) Access is denied because the instagram account type is not business or creator.';
+$no_permission = '(#10) Application does not have permission for this action';
+bl_reset();
+bl_unified_config();
+bl_stub_http([BL_FB . BL_ACCOUNT . '/media?' => static fn(): array => bl_graph_error($no_permission, 10, 403)]);
+bl_catch_throwable(static fn() => (new BioLinks_Sync())->run());
+$error = BioLinks_DB::get_config('ig_last_error');
+bl_assert(str_contains($error, 'instagram_basic') && str_contains($error, $no_permission), "a Unified permission error names instagram_basic and keeps Meta's text: $error");
+
+bl_reset();
+bl_stub_http([BL_FB . 'me/assigned_instagram_accounts?' => static fn(): array => bl_graph_error($no_permission, 200, 403)]);
+$e = bl_catch_throwable(static fn() => (new BioLinks_Sync())->connect('EAAtok'));
+$message = BioLinks_Sync::describe($e);
+bl_assert(str_contains($message, 'instagram_basic') && str_contains($message, $no_permission), "a Unified connect refused with code 200 names instagram_basic and keeps Meta's text: $message");
+
+foreach ([
+    'a Unified sync' => static function () use ($account_type): string {
+        bl_reset();
+        bl_unified_config();
+        bl_stub_http([BL_FB . BL_ACCOUNT . '/media?' => static fn(): array => bl_graph_error($account_type, 10, 403)]);
+        bl_catch_throwable(static fn() => (new BioLinks_Sync())->run());
+        return BioLinks_DB::get_config('ig_last_error');
+    },
+    'a Unified connect' => static function () use ($account_type): string {
+        bl_reset();
+        bl_stub_http([BL_FB . 'me/assigned_instagram_accounts?' => static fn(): array => bl_graph_error($account_type, 10, 403)]);
+        return BioLinks_Sync::describe(bl_catch_throwable(static fn() => (new BioLinks_Sync())->connect('EAAtok')));
+    },
+    'an Instagram login sync' => static function () use ($account_type): string {
+        bl_reset();
+        BioLinks_DB::set_config('ig_token', 'IGtok');
+        bl_stub_http([BL_IG . 'me/media?' => static fn(): array => bl_graph_error($account_type, 10, 403)]);
+        bl_catch_throwable(static fn() => (new BioLinks_Sync())->run());
+        return BioLinks_DB::get_config('ig_last_error');
+    },
+] as $label => $run) {
+    $message = $run();
+    bl_assert(str_contains($message, 'Business or Creator'), "$label refused for the account type says to switch the account: $message");
+    bl_assert(str_contains($message, $account_type), "$label refused for the account type keeps Meta's text: $message");
+    bl_assert(!str_contains($message, 'instagram_basic'), "$label refused for the account type does not blame instagram_basic: $message");
+}
+
+// The kind of the API that refused decides the advice, not the kind of the connection being replaced.
+bl_reset();
+bl_unified_config();
+bl_stub_http([BL_IG . 'me?' => static fn(): array => bl_graph_error('Application does not have permission for this action', 10, 403)]);
+$e = bl_catch_throwable(static fn() => (new BioLinks_Sync())->connect('IGAAinstagramtok'));
+bl_assert_same('Application does not have permission for this action', BioLinks_Sync::describe($e), 'an Instagram login token refused while a Unified one is stored keeps Meta\'s wording');
+bl_assert_same('EAAtok', BioLinks_DB::get_config('ig_token'), 'a refused replacement keeps the stored token');
+
+// A wrong Instagram account ID is named as the cause.
+bl_reset();
+bl_stub_http([BL_FB . '123?' => static fn(): array => bl_json(['error' => [
+    'message' => "Unsupported get request. Object with ID '123' does not exist, cannot be loaded due to missing permissions, or does not support this operation",
+    'code' => 100,
+    'error_subcode' => 33,
+]], 400)]);
+$e = bl_catch_throwable(static fn() => (new BioLinks_Sync())->connect('EAAtok', '123'));
+$message = BioLinks_Sync::describe($e);
+bl_assert(str_contains($message, 'no Instagram account with ID 123'), "a wrong account ID is named: $message");
+bl_assert(str_contains($message, "Object with ID '123' does not exist"), "a wrong account ID keeps Meta's text: $message");
+bl_assert_same([], bl_urls_on(BL_IG), 'a wrong account ID does not fall back to graph.instagram.com');
+bl_assert_same('', BioLinks_DB::get_config('ig_token'), 'a wrong account ID stores nothing');
+
+// A token that cannot list Instagram accounts is most likely not a system user token.
+bl_reset();
+$nonexisting = '(#100) Tried accessing nonexisting field (assigned_instagram_accounts) on node type (User)';
+bl_stub_http([BL_FB . 'me/assigned_instagram_accounts?' => static fn(): array => bl_graph_error($nonexisting, 100)]);
+$e = bl_catch_throwable(static fn() => (new BioLinks_Sync())->connect('EAAtok'));
+$message = BioLinks_Sync::describe($e);
+bl_assert(str_contains($message, 'System-user access token'), "a token without the account list points to the configuration's token type: $message");
+bl_assert(str_contains($message, 'Instagram account ID'), "a token without the account list points to the account ID field: $message");
+bl_assert(str_contains($message, $nonexisting), "a token without the account list keeps Meta's text: $message");
+bl_assert_same([], bl_urls_on(BL_IG), 'a token without the account list does not fall back to graph.instagram.com');
+
+// When the first host rejects the token, a passing failure on the other host does not hide that verdict.
+foreach ([
+    'HTTP 500' => static fn(): array => ['code' => 500, 'body' => 'Internal Server Error'],
+    'a transport error' => static fn(): WP_Error => new WP_Error('http_request_failed', 'timed out'),
+    'throttling code 4' => static fn(): array => bl_graph_error('Application request limit reached', 4, 403),
+    'throttling code 613' => static fn(): array => bl_graph_error('Calls to this api have exceeded the rate limit', 613, 403),
+] as $label => $handler) {
+    foreach (['EAAtok' => [BL_FB, BL_IG], 'IGtok' => [BL_IG, BL_FB]] as $token => [$first, $other]) {
+        bl_reset();
+        bl_stub_http([$first => static fn(): array => bl_graph_error('Session has expired', 190), $other => $handler]);
+        $e = bl_catch_throwable(static fn() => (new BioLinks_Sync())->connect($token));
+        bl_assert_same('Session has expired', $e?->getMessage(), "$token rejected, then $label on the other host, reports the rejection");
+        bl_assert(str_starts_with(BioLinks_Sync::describe($e), BL_AUTH_MESSAGE), "$token rejected, then $label on the other host, is described as rejected");
+        bl_assert_same(1, count(bl_urls_on($other)), "$token rejected is still tried once on the other host");
+    }
+}
+
+// Two forms of a post's permalink are one post when switching kinds.
+bl_reset();
+bl_stub_http(bl_routes($a_feed));
+(new BioLinks_Sync())->connect('IGtok');
+$a1 = (int) bl_row('A1')->id;
+$link1 = BioLinks_DB::attach_link_to_ig_media($a1, 'https://wombatnet.co.nz/plans', 'Plans');
+bl_stub_http(bl_fb_routes([
+    ['id' => 'B1', 'permalink' => 'https://www.Instagram.com/reel/A1?igsh=abc#top'] + bl_feed_item('B1', '2026-12-03T00:00:00+0000'),
+    ['id' => 'B2', 'permalink' => 'https://www.instagram.com/wombatnet/p/A2'] + bl_feed_item('B2', '2026-12-02T00:00:00+0000'),
+]));
+bl_unified_config();
+$result = (new BioLinks_Sync())->run();
+bl_assert_same(['fetched' => 2, 'added' => 0, 'missing' => 0, 'imported' => 0], $result, 'a reel permalink and a permalink with a username re-key the stored posts');
+bl_assert_same($a1, (int) bl_row('B1')?->id, 'a /reel/ permalink with a query re-keys the /p/ row');
+bl_assert_same($link1, (int) bl_row('B1')?->link_id, 'the re-keyed post keeps its link');
+bl_assert_same('1', (string) bl_row('B1')?->on_instagram, 'the re-keyed post is not flagged as gone');
+bl_assert_same(2, count(BioLinks_DB::get_ig_media_list()), 'no duplicate rows after a permalink change of form');
+
 // Disconnect forgets the kind and the account.
 bl_reset();
 bl_stub_http(bl_fb_routes($uni_feed));

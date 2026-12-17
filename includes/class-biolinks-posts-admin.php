@@ -309,7 +309,7 @@ class BioLinks_Posts_Admin
                 <summary><?php esc_html_e('New Meta app: API setup with Unified login', 'biolinks'); ?></summary>
                 <ol class="bl-ig-steps">
                     <li><?php esc_html_e('Make sure the Instagram account is a Business or Creator account and belongs to your business portfolio.', 'biolinks'); ?></li>
-                    <li><?php esc_html_e('Make sure the Meta app is owned by that portfolio (in Meta Business Suite: Settings > Accounts > Apps > Add > Connect an app ID) and has the "Manage messaging & content on Instagram" use case.', 'biolinks'); ?></li>
+                    <li><?php esc_html_e('Make sure the Meta app is owned by that portfolio and has the "Manage messaging & content on Instagram" use case. In Meta Business Suite go to Settings > Accounts > Apps > Add > Connect an app ID, and enter the App ID from App settings > Basic in the Meta App Dashboard. Meta then sends the app\'s admins a request: accept the request in the Meta App Dashboard before going on. If "API setup with Unified login" is missing in the next step, the portfolio does not own the app yet.', 'biolinks'); ?></li>
                     <li><?php esc_html_e('In the app, go to Use cases > Manage messaging & content on Instagram > Customize > API setup with Unified login.', 'biolinks'); ?></li>
                     <li><?php
                         echo esc_html(sprintf(
@@ -339,23 +339,23 @@ class BioLinks_Posts_Admin
                     <label for="bl-ig-token"><?php esc_html_e('Access token', 'biolinks'); ?></label><br>
                     <input type="password" id="bl-ig-token" name="ig_token" class="regular-text" autocomplete="off" spellcheck="false" required>
                 </p>
-                <?php $this->render_account_id_field(); ?>
+                <?php $this->render_account_id_field(''); ?>
                 <?php submit_button(__('Connect', 'biolinks'), 'primary', 'submit', false); ?>
             </form>
         </div>
         <?php
     }
 
-    private function render_account_id_field(): void
+    private function render_account_id_field(string $value): void
     {
         ?>
-        <details class="bl-ig-account-id">
+        <details class="bl-ig-account-id"<?php echo $value !== '' ? ' open' : ''; ?>>
             <summary><?php esc_html_e('Instagram account ID (only if BioLinks asks for it)', 'biolinks'); ?></summary>
             <p>
                 <label for="bl-ig-account-id"><?php esc_html_e('Instagram account ID', 'biolinks'); ?></label><br>
-                <input type="text" id="bl-ig-account-id" name="ig_account_id" class="regular-text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="bl-ig-account-id-hint">
+                <input type="text" id="bl-ig-account-id" name="ig_account_id"<?php echo $value !== '' ? ' value="' . esc_attr($value) . '"' : ''; ?> class="regular-text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="bl-ig-account-id-hint">
             </p>
-            <p class="description" id="bl-ig-account-id-hint"><?php esc_html_e('Leave this empty unless connecting says the token gives access to no account or to several. Then enter the account ID shown next to the Instagram account under "Generate access tokens" in the Meta App Dashboard, or the one the error lists.', 'biolinks'); ?></p>
+            <p class="description" id="bl-ig-account-id-hint"><?php esc_html_e('Leave this empty unless connecting says the token gives access to no account or to several, or that it cannot list the accounts. Then enter the ID the error lists. If it lists none, try the account ID shown next to the Instagram account under "Generate access tokens" in the Meta App Dashboard.', 'biolinks'); ?></p>
         </details>
         <?php
     }
@@ -415,7 +415,12 @@ class BioLinks_Posts_Admin
                     <button type="submit" class="button"><?php esc_html_e('Replace token', 'biolinks'); ?></button>
                 </p>
                 <p class="description"><?php esc_html_e('If Instagram rejects the current token or it is about to expire, generate a new one in the Meta App Dashboard and paste it here. Posts and links are kept.', 'biolinks'); ?></p>
-                <?php $this->render_account_id_field(); ?>
+                <?php
+                // Meta may leave an account out of the token's list; the ID used last time keeps a replacement working.
+                $this->render_account_id_field(
+                    BioLinks_Sync::token_kind() === BioLinks_Instagram::KIND_UNIFIED ? BioLinks_DB::get_config('ig_account_id') : ''
+                );
+                ?>
             </form>
         </div>
         <?php

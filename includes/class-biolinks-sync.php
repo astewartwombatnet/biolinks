@@ -60,8 +60,9 @@ class BioLinks_Sync
                 $kind = $order[1];
                 $profile = $this->probe($kind, $token, $account_id);
             } catch (BioLinks_Instagram_Exception $second) {
-                // The other API also rejecting the token says nothing new; anything else it says is more specific.
-                throw $second->is_auth_error() ? $first : $second;
+                // The other API also rejecting the token, or failing for a passing reason, says nothing new about the
+                // token; an answer about its accounts or permissions is more specific.
+                throw $second->is_auth_error() || $second->is_transient() ? $first : $second;
             }
         }
 
@@ -111,16 +112,36 @@ class BioLinks_Sync
             return $this->api->fetch_profile($token);
         }
 
-        try {
-            if ($account_id !== '') {
+        if ($account_id !== '') {
+            try {
                 return $this->api->fetch_unified_account($token, $account_id);
+            } catch (BioLinks_Instagram_Exception $e) {
+                if ($e->getCode() !== 100) {
+                    throw $e;
+                }
+                $message = sprintf(
+                    /* translators: 1: Instagram account ID entered by staff, 2: error message from Meta */
+                    __('Meta found no Instagram account with ID %1$s for this token. Check the ID, or leave the Instagram account ID empty and connect again to see the accounts this token covers. Meta said: %2$s', 'biolinks'),
+                    $account_id,
+                    $e->getMessage()
+                );
+                throw new BioLinks_Instagram_Exception($message, 100, $e->kind()); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
             }
+        }
+
+        try {
             $accounts = $this->api->fetch_unified_accounts($token);
         } catch (BioLinks_Instagram_Exception $e) {
-            if ($e->is_permission_error()) {
-                throw new BioLinks_Instagram_Exception(self::permission_message(), $e->getCode()); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
+            if ($e->getCode() !== 100) {
+                throw $e;
             }
-            throw $e;
+            // A Facebook user token, from a configuration whose token type is not a system user token, has no such list.
+            $message = sprintf(
+                /* translators: %s: error message from Meta */
+                __('Meta could not list the Instagram accounts of this token, which usually means it is not a system user token. In API setup with Unified login, pick a configuration whose preview shows a System-user access token, then generate a new token. If the token is right, enter its Instagram account ID with it. Meta said: %s', 'biolinks'),
+                $e->getMessage()
+            );
+            throw new BioLinks_Instagram_Exception($message, 100, $e->kind()); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
         }
 
         if (count($accounts) === 1) {
@@ -430,15 +451,27 @@ class BioLinks_Sync
         if ($e->is_auth_error()) {
             return __('Instagram rejected the access token. Generate a new token in the Meta App Dashboard and paste it under "Replace access token" in the Instagram tab.', 'biolinks');
         }
-        // Instagram login names its permissions differently, so its errors keep Meta's own wording.
-        if ($e->is_permission_error() && self::token_kind() === BioLinks_Instagram::KIND_UNIFIED) {
-            return self::permission_message();
+        if (!$e->is_permission_error()) {
+            return $e->getMessage();
         }
-        return $e->getMessage();
-    }
-
-    private static function permission_message(): string
-    {
-        return __('Meta refused access to the Instagram posts. Check that the token\'s configuration includes the instagram_basic permission, then generate a new token.', 'biolinks');
+        // Meta uses the permission codes for several causes, so its own text always follows the advice.
+        if (stripos($e->getMessage(), 'not business or creator') !== false) {
+            return sprintf(
+                /* translators: %s: error message from Meta */
+                __('Meta refused access because the Instagram account is not a Business or Creator account. Switch it to a professional account in the Instagram app, then try again. Meta said: %s', 'biolinks'),
+                $e->getMessage()
+            );
+        }
+        // The kind of the API that refused, not the stored one: a replacement token may be of the other kind.
+        // Instagram login names its permissions differently, so its errors keep Meta's own wording.
+        $kind = $e->kind() !== '' ? $e->kind() : self::token_kind();
+        if ($kind !== BioLinks_Instagram::KIND_UNIFIED) {
+            return $e->getMessage();
+        }
+        return sprintf(
+            /* translators: %s: error message from Meta */
+            __('Meta refused access to the Instagram posts. Check that the token\'s configuration includes the instagram_basic permission, then generate a new token. Meta said: %s', 'biolinks'),
+            $e->getMessage()
+        );
     }
 }

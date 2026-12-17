@@ -37,6 +37,14 @@ includes/class-biolinks-instagram.php names a host other than https://graph.inst
 $client_hosts"
 fi
 
+# A URL split across literals ('https:' . '//host') would slip past the host check above.
+split_hosts=$(grep -nE "['\"]//" includes/class-biolinks-instagram.php 2>/dev/null || true)
+if [ -n "$split_hosts" ]; then
+  php_hits="$php_hits
+includes/class-biolinks-instagram.php has a string starting with //, which may build a URL to another host:
+$split_hosts"
+fi
+
 asset_hits=$(grep -rnE "src=['\"]https?://|@import[[:space:]]+url\(['\"]?https?://|(^|[^_[:alnum:]])url\(['\"]?https?://|fetch\(['\"]https?://|XMLHttpRequest|navigator\.sendBeacon\(['\"]https?://" \
   --include='*.php' --include='*.js' --include='*.css' "${paths[@]}" 2>/dev/null | grep -v 'assets/vendor' || true)
 

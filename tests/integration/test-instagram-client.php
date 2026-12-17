@@ -484,4 +484,88 @@ bl_assert($e !== null, 'unified fetch_media without an account ID throws a BioLi
 bl_assert(str_contains((string) $e?->getMessage(), 'Replace access token'), 'unified fetch_media without an account ID tells staff to paste the token again: ' . $e?->getMessage());
 bl_assert_same([], bl_request_urls(), 'unified fetch_media without an account ID makes no request');
 
+// Redirects are never followed: a 30x could send the client to a host outside graph.instagram.com and graph.facebook.com.
+foreach ([
+    'fetch_profile' => [BL_IG, static fn() => $api->fetch_profile('IGtok')],
+    'fetch_unified_accounts' => [BL_FB, static fn() => $api->fetch_unified_accounts('EAAtok')],
+    'unified fetch_media' => [BL_FB, static fn() => $api->fetch_media('EAAtok', 50, 'unified', '17841400000000001')],
+    'fetch_media' => [BL_IG, static fn() => $api->fetch_media('IGtok', 50)],
+] as $method => [$base, $call]) {
+    bl_stub_http([$base => static fn(): array => ['code' => 302, 'body' => '']]);
+    $e = bl_catch($call);
+    bl_assert_same('Unexpected response from Instagram (HTTP 302)', $e?->getMessage(), "$method fails on a redirect");
+    bl_assert_same(1, count($GLOBALS['bl_requests']), "$method makes a single request on a redirect");
+    bl_assert_same(0, $GLOBALS['bl_requests'][0]['args']['redirection'] ?? null, "$method tells WordPress not to follow redirects");
+}
+
+// Meta's text meant for people, error_user_msg, is kept after its message, without the token.
+$long_token = 'EAAGm0PX4ZCpsBAsecretSecretSecret';
+bl_stub_http([BL_FB => static fn(): array => bl_json(['error' => [
+    'message' => 'An unknown error has occurred.',
+    'code' => 1,
+    'error_subcode' => 99,
+    'error_user_title' => 'Title X',
+    'error_user_msg' => "Check the account linked to $long_token.",
+]], 400)]);
+$e = bl_catch(static fn() => $api->fetch_unified_accounts($long_token));
+bl_assert_same('An unknown error has occurred. Check the account linked to [token].', $e?->getMessage(), 'error_user_msg follows the message, redacted');
+bl_stub_http([BL_FB => static fn(): array => bl_json(['error' => ['message' => 'Same text', 'error_user_msg' => 'Same text', 'code' => 1]], 400)]);
+bl_assert_same('Same text', bl_catch(static fn() => $api->fetch_unified_accounts('EAAtok'))?->getMessage(), 'an error_user_msg equal to the message is not repeated');
+bl_stub_http([BL_FB => static fn(): array => bl_json(['error' => ['error_user_msg' => 'Only for people', 'code' => 1]], 400)]);
+bl_assert_same('Only for people', bl_catch(static fn() => $api->fetch_unified_accounts('EAAtok'))?->getMessage(), 'an error with only error_user_msg is still an error');
+
+// An exception says which API answered and whether it is worth trying again later.
+bl_stub_http([
+    BL_FB => static fn(): array => bl_json(['error' => ['message' => 'No permission', 'code' => 10]], 403),
+    BL_IG => static fn(): array => bl_json(['error' => ['message' => 'No permission', 'code' => 10]], 403),
+]);
+bl_assert_same('unified', bl_catch(static fn() => $api->fetch_unified_accounts('EAAtok'))?->kind(), 'an error from graph.facebook.com is of the unified kind');
+bl_assert_same('instagram', bl_catch(static fn() => $api->fetch_profile('IGtok'))?->kind(), 'an error from graph.instagram.com is of the instagram kind');
+foreach ([
+    'a transport error' => [static fn(): WP_Error => new WP_Error('http_request_failed', 'timed out'), true],
+    'HTTP 500' => [static fn(): array => ['code' => 500, 'body' => 'oops'], true],
+    'HTTP 503' => [static fn(): array => ['code' => 503, 'body' => ''], true],
+    'HTTP 429' => [static fn(): array => ['code' => 429, 'body' => ''], true],
+    'code 1' => [static fn(): array => bl_json(['error' => ['message' => 'Unknown', 'code' => 1]], 500), true],
+    'code 2' => [static fn(): array => bl_json(['error' => ['message' => 'Unavailable', 'code' => 2]], 503), true],
+    'code 4' => [static fn(): array => bl_json(['error' => ['message' => 'Limit', 'code' => 4]], 403), true],
+    'code 17' => [static fn(): array => bl_json(['error' => ['message' => 'Limit', 'code' => 17]], 403), true],
+    'code 32' => [static fn(): array => bl_json(['error' => ['message' => 'Limit', 'code' => 32]], 403), true],
+    'code 341' => [static fn(): array => bl_json(['error' => ['message' => 'Limit', 'code' => 341]], 403), true],
+    'code 613' => [static fn(): array => bl_json(['error' => ['message' => 'Limit', 'code' => 613]], 403), true],
+    'code 190' => [static fn(): array => bl_json(['error' => ['message' => 'Bad token', 'code' => 190]], 400), false],
+    'code 10' => [static fn(): array => bl_json(['error' => ['message' => 'No permission', 'code' => 10]], 403), false],
+    'code 100' => [static fn(): array => bl_json(['error' => ['message' => 'Unsupported get request', 'code' => 100]], 400), false],
+    'HTTP 302' => [static fn(): array => ['code' => 302, 'body' => ''], false],
+    'HTTP 404' => [static fn(): array => ['code' => 404, 'body' => ''], false],
+] as $label => [$handler, $transient]) {
+    bl_stub_http([BL_FB => $handler]);
+    $e = bl_catch(static fn() => $api->fetch_unified_accounts('EAAtok'));
+    bl_assert_same($transient, $e?->is_transient(), "$label is transient: " . var_export($transient, true));
+}
+
+// IDs from Meta go into request paths, so only IDs made of safe characters are accepted.
+bl_stub_http([BL_FB . 'me/assigned_instagram_accounts?' => static fn(): array => bl_json(['data' => [
+    ['id' => '..', 'username' => 'dots'],
+    ['id' => '1784/media', 'username' => 'slash'],
+    ['id' => '17841400000000001', 'username' => 'wombatnet'],
+]])]);
+bl_assert_same([$account], $api->fetch_unified_accounts('EAAtok'), 'fetch_unified_accounts skips accounts whose ID is not digits');
+bl_stub_http([BL_FB => static fn(): array => bl_json(['id' => '..', 'username' => 'dots'])]);
+bl_assert_same('Unexpected response from Instagram (HTTP 200)', bl_catch(static fn() => $api->fetch_unified_account('EAAtok', '17841400000000001'))?->getMessage(), 'fetch_unified_account rejects an account ID that is not digits');
+bl_stub_http([BL_IG . 'me?' => static fn(): array => bl_json(['id' => '../me', 'username' => 'dots'])]);
+bl_assert_same('Unexpected response from Instagram (HTTP 200)', bl_catch(static fn() => $api->fetch_profile('IGtok'))?->getMessage(), 'fetch_profile rejects an account ID that is not digits');
+bl_stub_http([BL_FB . '17841400000000001/media?' => static fn(): array => bl_json(['data' => [
+    bl_media_item(1, ['id' => '..']),
+    bl_media_item(2, ['id' => '../x']),
+    bl_media_item(3, ['id' => 'm3?fields=x']),
+    bl_media_item(4, ['id' => '17890000000000004']),
+    bl_media_item(5, ['id' => 'uni-a_5']),
+]])]);
+bl_assert_same(
+    ['17890000000000004', 'uni-a_5'],
+    array_column($api->fetch_media('EAAtok', 50, 'unified', '17841400000000001'), 'ig_id'),
+    'fetch_media skips posts whose ID has characters other than letters, digits, - and _'
+);
+
 bl_done();

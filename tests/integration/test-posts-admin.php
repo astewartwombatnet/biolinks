@@ -583,4 +583,46 @@ $html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram'], [$admin, 'rend
 bl_assert(str_contains($html, 'Generate a new token'), 'the Instagram tab warns about a Unified token close to expiry');
 bl_assert(!str_contains(strtolower($html), 'renew'), 'the Instagram tab never says renew for a Unified token');
 
+// The replace form of a Unified connection keeps the account ID that was used, so a token for an account Meta
+// does not list can be replaced without typing the ID again.
+$account_field = bl_input_tag($html, 'ig_account_id');
+bl_assert(str_contains($account_field, 'value="' . BL_ACCOUNT . '"'), "the replace form of a Unified connection is prefilled with its account ID: $account_field");
+bl_assert(preg_match('/\bopen\b/', (string) bl_details_attrs(bl_details($html), 'Instagram account ID')) === 1, 'a prefilled account ID field is shown open');
+bl_reset();
+bl_stub_http(bl_routes([
+    BL_FB . '17841400?' => static fn(): array => bl_json(['id' => '17841400', 'username' => 'wombatnet']),
+    BL_FB . 'me/assigned_instagram_accounts?' => static fn(): array => bl_json(['data' => []]),
+    BL_FB . 'debug_token?' => static fn(): array => bl_json(['data' => ['is_valid' => true, 'expires_at' => 0]]),
+    BL_FB . '17841400/media?' => static fn(): array => bl_json(['data' => [bl_feed_item('a', '2026-12-03T00:00:00+0000')]]),
+]));
+bl_assert_same('connected', $admin->process_action('ig_connect', ['ig_token' => 'EAAfirst', 'ig_account_id' => '17841400']), 'connect with an account ID Meta does not list');
+$html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram'], [$admin, 'render_tab']);
+preg_match('/value="([^"]*)"/', bl_input_tag($html, 'ig_account_id'), $match);
+bl_assert_same('17841400', $match[1] ?? null, 'the replace form carries the account ID that was used');
+bl_assert_same('connected', $admin->process_action('ig_connect', ['ig_token' => 'EAAsecond', 'ig_account_id' => $match[1] ?? '']), 'the prefilled replace form connects the new token');
+bl_assert_same('EAAsecond', BioLinks_DB::get_config('ig_token'), 'the new token replaced the old one');
+
+bl_reset();
+bl_stub_http(bl_routes());
+$admin->process_action('ig_connect', ['ig_token' => 'IGtok']);
+$html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram'], [$admin, 'render_tab']);
+bl_assert(!str_contains(bl_input_tag($html, 'ig_account_id'), 'value='), 'the replace form of an Instagram login connection has no account ID');
+
+// The connect flash keeps Meta's reason for a refusal.
+$meta_reason = '(#10) Access is denied because the instagram account type is not business or creator.';
+bl_reset();
+bl_stub_http([BL_FB . 'me/assigned_instagram_accounts?' => static fn(): array => bl_json(['error' => ['message' => $meta_reason, 'code' => 10]], 403)]);
+bl_assert_same('connect_failed', $admin->process_action('ig_connect', ['ig_token' => 'EAAtok']), 'a refused Unified token fails to connect');
+$html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram', 'ig_notice' => 'connect_failed'], [$admin, 'render_tab']);
+bl_assert(str_contains($html, esc_html($meta_reason)), "the connect flash keeps Meta's reason");
+bl_assert(str_contains($html, 'Business or Creator account'), 'the connect flash gives the account type advice');
+
+// The setup steps say where the App ID comes from and that the ownership request must be accepted.
+bl_reset();
+$html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram'], [$admin, 'render_tab']);
+foreach (['App settings > Basic', 'accept the request', 'the portfolio does not own the app yet'] as $phrase) {
+    bl_assert(str_contains($html, esc_html($phrase)), "the app ownership step mentions $phrase");
+}
+bl_assert(str_contains($html, 'the ID the error lists'), 'the account ID hint prefers the ID the error lists');
+
 bl_done();

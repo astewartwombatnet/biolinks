@@ -210,4 +210,13 @@ bl_assert(bl_ig_id_of('dup1') > 0 && bl_ig_id_of('dup2') > 0, 'both rows sharing
 bl_assert_same(0, bl_ig_id_of('B3') + bl_ig_id_of('B4') + bl_ig_id_of('B9'), 'no row was created');
 bl_assert_same(5, count(BioLinks_DB::get_ig_media_list()), 'still one row per post');
 
+// Another form of a stored permalink names the same post; the shortcode decides, with its case.
+bl_assert_same(true, BioLinks_DB::rekey_ig_media_by_permalink('C2', 'https://www.Instagram.com/reel/A2?igsh=x'), 'a /reel/ permalink with a query re-keys the /p/ row');
+bl_assert(bl_ig_id_of('C2') > 0 && bl_ig_id_of('A2') === 0, 'the row of A2 now has the new ID');
+bl_assert_same(false, BioLinks_DB::rekey_ig_media_by_permalink('C3', 'https://www.instagram.com/p/a2/'), 'a shortcode differing in case is another post');
+bl_assert_same(false, BioLinks_DB::rekey_ig_media_by_permalink('C4', 'https://www.instagram.com/tv/dup'), 'a shortcode on two rows re-keys neither');
+bl_assert_same(false, BioLinks_DB::rekey_ig_media_by_permalink('C5', 'https://www.instagram.com/p/A2x/'), 'a longer shortcode is another post');
+bl_assert_same(false, BioLinks_DB::rekey_ig_media_by_permalink('C6', 'https://example.com/p/B1/'), 'a permalink off instagram.com only matches exactly');
+bl_assert_same(5, count(BioLinks_DB::get_ig_media_list()), 'still one row per post after shortcode matching');
+
 bl_done();

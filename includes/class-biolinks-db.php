@@ -458,12 +458,34 @@ class BioLinks_DB
         if ($wpdb->get_var($wpdb->prepare("SELECT id FROM $table WHERE ig_id = %s", $new_ig_id)) !== null) {
             return false;
         }
-        $ids = $wpdb->get_col($wpdb->prepare("SELECT id FROM $table WHERE permalink = %s LIMIT 2", $permalink));
+        // Shortcodes are case sensitive but the column's collation is not, so SQL narrows the rows and PHP decides.
+        $rows = $wpdb->get_results($wpdb->prepare("SELECT id, permalink FROM $table WHERE permalink = %s", $permalink));
+        $ids = array_column(array_filter($rows, static fn(object $row): bool => $row->permalink === $permalink), 'id');
+        $shortcode = self::permalink_shortcode($permalink);
+        if ($ids === [] && $shortcode !== '') {
+            // The two APIs may give one post's permalink in different forms (/p/ or /reel/, a query string, a missing
+            // slash); the shortcode is what names the post.
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT id, permalink FROM $table WHERE permalink LIKE %s",
+                '%/' . $wpdb->esc_like($shortcode) . '%'
+            ));
+            foreach ($rows as $row) {
+                if (self::permalink_shortcode((string) $row->permalink) === $shortcode) {
+                    $ids[] = $row->id;
+                }
+            }
+        }
         if (count($ids) !== 1) {
             return false;
         }
 
         return (int) $wpdb->update($table, ['ig_id' => $new_ig_id], ['id' => (int) $ids[0]]) === 1;
+    }
+
+    private static function permalink_shortcode(string $permalink): string
+    {
+        $pattern = '#^https://(?:www\.)?instagram\.com/(?:[A-Za-z0-9_.]+/)?(?:p|reels?|tv)/([A-Za-z0-9_-]+)(?:[/?\#]|$)#i';
+        return preg_match($pattern, $permalink, $match) === 1 ? $match[1] : '';
     }
 
     public static function get_ig_media_list(): array
