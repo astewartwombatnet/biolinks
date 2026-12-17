@@ -24,8 +24,10 @@ class BioLinks_Posts_Admin
     {
         switch ($action) {
             case 'ig_connect':
+                // Instagram account IDs are digits; staff may paste one with spaces or separators.
+                $account_id = (string) preg_replace('/\D/', '', sanitize_text_field((string) ($post['ig_account_id'] ?? '')));
                 try {
-                    $this->sync->connect(sanitize_text_field((string) ($post['ig_token'] ?? '')));
+                    $this->sync->connect(sanitize_text_field((string) ($post['ig_token'] ?? '')), $account_id);
                 } catch (Throwable $e) {
                     set_transient(self::FLASH_ERROR . get_current_user_id(), BioLinks_Sync::describe($e), 5 * MINUTE_IN_SECONDS);
                     return 'connect_failed';
@@ -167,10 +169,19 @@ class BioLinks_Posts_Admin
             return $error;
         }
         if (BioLinks_Sync::expires_soon()) {
+            $expires = $this->format_date((int) BioLinks_Sync::token_expiry());
+            if (BioLinks_Sync::token_kind() === BioLinks_Instagram::KIND_UNIFIED) {
+                // A Unified login token cannot be renewed by BioLinks, so only a new token helps.
+                return sprintf(
+                    /* translators: %s: date the Instagram access token expires */
+                    __('The Instagram access token expires on %s. Generate a new token in the Meta App Dashboard and paste it under "Replace access token" in the Instagram tab.', 'biolinks'),
+                    $expires
+                );
+            }
             return sprintf(
                 /* translators: %s: date the Instagram access token expires */
                 __('The Instagram access token expires on %s. Press Sync now in the Instagram tab to renew it, or paste a new token under "Replace access token".', 'biolinks'),
-                $this->format_date((int) BioLinks_DB::get_config('ig_token_expires'))
+                $expires
             );
         }
         return sprintf(
@@ -293,12 +304,34 @@ class BioLinks_Posts_Admin
         ?>
         <div class="bl-section">
             <h2><?php esc_html_e('Connect Instagram', 'biolinks'); ?></h2>
-            <ol class="bl-ig-steps">
-                <li><?php esc_html_e('Make sure the Instagram account is a Business or Creator account.', 'biolinks'); ?></li>
-                <li><?php esc_html_e('In the Meta App Dashboard, create an app and add the "Instagram API with Instagram Login" product.', 'biolinks'); ?></li>
-                <li><?php esc_html_e('Under "Generate access tokens", add the Instagram account and generate a token.', 'biolinks'); ?></li>
-                <li><?php esc_html_e('Paste the token below and connect.', 'biolinks'); ?></li>
-            </ol>
+            <p><?php esc_html_e('Follow the steps for your Meta app. Apps created since late October 2026 only offer API setup with Unified login.', 'biolinks'); ?></p>
+            <details class="bl-ig-route" open>
+                <summary><?php esc_html_e('New Meta app: API setup with Unified login', 'biolinks'); ?></summary>
+                <ol class="bl-ig-steps">
+                    <li><?php esc_html_e('Make sure the Instagram account is a Business or Creator account and belongs to your business portfolio.', 'biolinks'); ?></li>
+                    <li><?php esc_html_e('Make sure the Meta app is owned by that portfolio (in Meta Business Suite: Settings > Accounts > Apps > Add > Connect an app ID) and has the "Manage messaging & content on Instagram" use case.', 'biolinks'); ?></li>
+                    <li><?php esc_html_e('In the app, go to Use cases > Manage messaging & content on Instagram > Customize > API setup with Unified login.', 'biolinks'); ?></li>
+                    <li><?php
+                        echo esc_html(sprintf(
+                            /* translators: %s: address of this website */
+                            __('Create a configuration and check that its preview says the token never expires. Keep the instagram_basic permission (remove the others if Meta allows it) and enter your website address (%s) as the redirect URL.', 'biolinks'),
+                            home_url('/')
+                        ));
+                    ?></li>
+                    <li><?php esc_html_e('Under "Generate access tokens", add the Instagram account as an Instagram Tester, then accept the invite on instagram.com (Settings > Website permissions > Apps and websites > Tester Invites).', 'biolinks'); ?></li>
+                    <li><?php esc_html_e('Leave "Require App Secret" turned off, then press Generate token and copy the token.', 'biolinks'); ?></li>
+                    <li><?php esc_html_e('Paste the token below and connect.', 'biolinks'); ?></li>
+                </ol>
+            </details>
+            <details class="bl-ig-route">
+                <summary><?php esc_html_e('Older Meta app: API setup with Instagram login', 'biolinks'); ?></summary>
+                <ol class="bl-ig-steps">
+                    <li><?php esc_html_e('Make sure the Instagram account is a Business or Creator account.', 'biolinks'); ?></li>
+                    <li><?php esc_html_e('In the Meta App Dashboard, create an app and add the "Instagram API with Instagram Login" product.', 'biolinks'); ?></li>
+                    <li><?php esc_html_e('Under "Generate access tokens", add the Instagram account and generate a token.', 'biolinks'); ?></li>
+                    <li><?php esc_html_e('Paste the token below and connect.', 'biolinks'); ?></li>
+                </ol>
+            </details>
             <form method="post">
                 <?php wp_nonce_field('biolinks_ig', 'bl_ig_nonce'); ?>
                 <input type="hidden" name="bl_action" value="ig_connect">
@@ -306,16 +339,31 @@ class BioLinks_Posts_Admin
                     <label for="bl-ig-token"><?php esc_html_e('Access token', 'biolinks'); ?></label><br>
                     <input type="password" id="bl-ig-token" name="ig_token" class="regular-text" autocomplete="off" spellcheck="false" required>
                 </p>
+                <?php $this->render_account_id_field(); ?>
                 <?php submit_button(__('Connect', 'biolinks'), 'primary', 'submit', false); ?>
             </form>
         </div>
         <?php
     }
 
+    private function render_account_id_field(): void
+    {
+        ?>
+        <details class="bl-ig-account-id">
+            <summary><?php esc_html_e('Instagram account ID (only if BioLinks asks for it)', 'biolinks'); ?></summary>
+            <p>
+                <label for="bl-ig-account-id"><?php esc_html_e('Instagram account ID', 'biolinks'); ?></label><br>
+                <input type="text" id="bl-ig-account-id" name="ig_account_id" class="regular-text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="bl-ig-account-id-hint">
+            </p>
+            <p class="description" id="bl-ig-account-id-hint"><?php esc_html_e('Leave this empty unless connecting says the token gives access to no account or to several. Then enter the account ID shown next to the Instagram account under "Generate access tokens" in the Meta App Dashboard, or the one the error lists.', 'biolinks'); ?></p>
+        </details>
+        <?php
+    }
+
     private function render_status(bool $show_attention): void
     {
         $username = BioLinks_DB::get_config('ig_username');
-        $expires = (int) BioLinks_DB::get_config('ig_token_expires');
+        $expires = BioLinks_Sync::token_expiry();
         $last_sync = (int) BioLinks_DB::get_config('ig_last_sync');
         ?>
         <div class="bl-section bl-ig-status">
@@ -328,8 +376,14 @@ class BioLinks_Posts_Admin
             <?php endif; ?>
             <p>
                 <?php
-                /* translators: %s: date the Instagram access token expires */
-                echo esc_html(sprintf(__('Access token expires on %s.', 'biolinks'), $this->format_date($expires)));
+                if ($expires === null) {
+                    esc_html_e('Access token never expires.', 'biolinks');
+                } elseif ($expires > 0) {
+                    /* translators: %s: date the Instagram access token expires */
+                    echo esc_html(sprintf(__('Access token expires on %s.', 'biolinks'), $this->format_date($expires)));
+                } else {
+                    esc_html_e('Access token expiry unknown: Meta did not say when it expires. If Instagram rejects it, generate a new token.', 'biolinks');
+                }
                 ?>
                 <?php if ($last_sync > 0): ?>
                     <?php
@@ -361,6 +415,7 @@ class BioLinks_Posts_Admin
                     <button type="submit" class="button"><?php esc_html_e('Replace token', 'biolinks'); ?></button>
                 </p>
                 <p class="description"><?php esc_html_e('If Instagram rejects the current token or it is about to expire, generate a new one in the Meta App Dashboard and paste it here. Posts and links are kept.', 'biolinks'); ?></p>
+                <?php $this->render_account_id_field(); ?>
             </form>
         </div>
         <?php

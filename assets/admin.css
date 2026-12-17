@@ -340,6 +340,17 @@
     margin-left: 1.5em;
 }
 
+.bl-ig-route,
+.bl-ig-account-id {
+    margin: 0.75em 0;
+}
+
+.bl-ig-route summary,
+.bl-ig-account-id summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
 .bl-ig-actions {
     display: flex;
     gap: 8px;

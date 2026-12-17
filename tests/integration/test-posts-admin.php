@@ -2,6 +2,8 @@
 require __DIR__ . '/bootstrap.php';
 
 const BL_IG = 'https://graph.instagram.com/';
+const BL_FB = 'https://graph.facebook.com/v27.0/';
+const BL_ACCOUNT = '17841400000000001';
 const BL_CDN = 'https://scontent-syd2-1.cdninstagram.com/';
 const BL_SECRET_TOKEN = 'IGQWRsecretT0KEN42';
 
@@ -96,6 +98,31 @@ function bl_with_get(array $get, callable $render): string
     }
 }
 
+function bl_details(string $html): array
+{
+    preg_match_all('#<details([^>]*)>\s*<summary[^>]*>(.*?)</summary>#s', $html, $matches, PREG_SET_ORDER);
+    $out = [];
+    foreach ($matches as [, $attrs, $summary]) {
+        $out[] = [trim(wp_strip_all_tags($summary)), $attrs];
+    }
+    return $out;
+}
+
+function bl_details_attrs(array $details, string $summary): ?string
+{
+    foreach ($details as [$text, $attrs]) {
+        if (str_contains($text, $summary)) {
+            return $attrs;
+        }
+    }
+    return null;
+}
+
+function bl_input_tag(string $html, string $name): string
+{
+    return preg_match('#<input[^>]*\bname="' . preg_quote($name, '#') . '"[^>]*>#', $html, $match) === 1 ? $match[0] : '';
+}
+
 function bl_admin_cookie_header(): string
 {
     $expiration = time() + HOUR_IN_SECONDS;
@@ -134,6 +161,25 @@ bl_assert_same('', BioLinks_DB::get_config('ig_last_error'), 'a failed connectio
 bl_assert(str_contains($html, 'type="password"'), 'the token field is a password field');
 bl_assert(str_contains($html, 'Instagram API with Instagram Login'), 'the setup steps name the Meta product');
 bl_assert(!str_contains($html, 'Sync now'), 'no Sync now button before connecting');
+
+// The setup screen explains both Meta routes, Unified login first and open.
+foreach (['API setup with Unified login', 'API setup with Instagram login', 'Instagram Tester', 'Generate access tokens', 'never expires', 'Require App Secret', 'instagram_basic'] as $phrase) {
+    bl_assert(str_contains($html, $phrase), "the setup steps mention $phrase");
+}
+$routes = bl_details($html);
+$unified_route = bl_details_attrs($routes, 'API setup with Unified login');
+$instagram_route = bl_details_attrs($routes, 'API setup with Instagram login');
+bl_assert($unified_route !== null && preg_match('/\bopen\b/', $unified_route) === 1, 'the Unified login route is a details block that starts open');
+bl_assert($instagram_route !== null && preg_match('/\bopen\b/', $instagram_route) === 0, 'the Instagram login route is a details block that starts closed');
+bl_assert(
+    strpos($html, 'API setup with Unified login') < strpos($html, 'API setup with Instagram login'),
+    'the Unified login route comes first'
+);
+bl_assert(str_contains(bl_input_tag($html, 'ig_token'), 'type="password"'), 'the token field stays a password field');
+$account_field = bl_input_tag($html, 'ig_account_id');
+bl_assert($account_field !== '', 'the setup form has an Instagram account ID field');
+bl_assert(!str_contains($account_field, 'required'), 'the Instagram account ID field is optional');
+bl_assert(str_contains($html, 'only if BioLinks asks for it'), 'the account ID field says when it is needed');
 
 bl_reset();
 bl_stub_http(bl_routes());
@@ -236,6 +282,7 @@ bl_assert(
     str_contains($html, wp_date(get_option('date_format'), (int) BioLinks_DB::get_config('ig_token_expires'))),
     'the tab shows the token expiry date'
 );
+bl_assert(str_contains($html, 'Access token expires on '), 'an Instagram login connection keeps its expiry wording');
 bl_assert_same(count(BioLinks_DB::get_ig_media_list()), substr_count($html, 'class="bl-ig-tile'), 'one tile per stored post');
 bl_assert_same(2, substr_count($html, 'bl-badge-linked'), 'linked posts carry a badge');
 bl_assert(str_contains($html, 'Linked, 7 clicks'), 'the linked badge shows the click count');
@@ -247,6 +294,8 @@ bl_assert(str_contains($html, 'bl-ig-placeholder'), 'a tile without an import sh
 bl_assert_same(1, substr_count($html, 'Not on your page: image missing'), 'a linked post without a local image is flagged on its tile');
 bl_assert(str_contains($html, '1 linked post is not on your page because its image is missing'), 'the tab says a linked post is hidden');
 bl_assert(str_contains($html, 'Replace access token') && substr_count($html, 'value="ig_connect"') === 1, 'a connected tab offers to replace the token');
+bl_assert(str_contains(bl_input_tag($html, 'ig_token'), 'type="password"'), 'the replacement token field is a password field');
+bl_assert(bl_input_tag($html, 'ig_account_id') !== '' && !str_contains(bl_input_tag($html, 'ig_account_id'), 'required'), 'the replace form has the optional account ID field');
 bl_assert(!str_contains($html, 'bl-ig-edit'), 'no edit panel without ig_edit');
 bl_assert(!str_contains($html, BL_SECRET_TOKEN), 'the tab never prints the token');
 
@@ -450,5 +499,88 @@ bl_assert(bl_public_by_link($post_link) !== null, 'the post stays in the public 
 $response = bl_http('GET', '/wp-admin/admin.php?page=biolinks&tab=page&edit=' . $post_link, [], ['Cookie' => $cookie]);
 bl_assert_same(200, $response['code'], 'the Page tab loads with a post link id');
 bl_assert(!str_contains($response['body'], 'id="bl-link-id" value="' . $post_link . '"') && str_contains($response['body'], 'id="bl-link-id" value="0"'), 'the Page tab does not load a post link into its form');
+
+// The optional account ID reaches connect() as digits only.
+bl_reset();
+bl_stub_http(bl_routes([
+    BL_FB . '17841400?' => static fn(): array => bl_json(['id' => '17841400', 'username' => 'wombatnet_events']),
+    BL_FB . 'debug_token?' => static fn(): array => bl_json(['data' => ['is_valid' => true, 'expires_at' => 0]]),
+    BL_FB . '17841400/media?' => static fn(): array => bl_json(['data' => [bl_feed_item('a', '2026-12-03T00:00:00+0000')]]),
+]));
+bl_assert_same('connected', $admin->process_action('ig_connect', ['ig_token' => 'EAAtok', 'ig_account_id' => '1784-1400 abc']), 'a Unified token with an account ID connects');
+bl_assert_same(BL_FB . '17841400?fields=id,username&access_token=EAAtok', $GLOBALS['bl_requests'][0]['url'] ?? null, 'the account ID is passed to connect as digits only');
+bl_assert_same('17841400', BioLinks_DB::get_config('ig_account_id'), 'the given account is stored');
+bl_assert_same('unified', BioLinks_DB::get_config('ig_token_kind'), 'the connection is stored as Unified login');
+
+// Replacing an Instagram login token with a Unified one keeps every link and its clicks.
+const BL_UNIFIED_TOKEN = 'EAAunifiedS3CRET99';
+bl_reset();
+bl_stub_http(bl_routes());
+bl_assert_same('connected', $admin->process_action('ig_connect', ['ig_token' => 'IGtok']), 'connect with an Instagram login token');
+bl_assert_same('instagram', BioLinks_DB::get_config('ig_token_kind'), 'the first connection is Instagram login');
+$links_before = [];
+foreach (['a' => 3, 'b' => 5] as $ig_id => $clicks) {
+    $admin->process_action('ig_save_link', ['media_id' => (string) bl_media_id($ig_id), 'link_url' => "https://wombatnet.co.nz/$ig_id", 'label' => '']);
+    $link_id = (int) BioLinks_DB::get_ig_media(bl_media_id($ig_id))->link_id;
+    $GLOBALS['wpdb']->update(BioLinks_DB::table_links(), ['click_count' => $clicks], ['id' => $link_id]);
+    $links_before[$ig_id] = $link_id;
+}
+$rekeyed_feed = array_map(static function (string $id): array {
+    $item = bl_feed_item($id, '2026-12-0' . ['a' => 3, 'b' => 2, 'c' => 1][$id] . 'T00:00:00+0000');
+    $item['id'] = "uni-$id";
+    return $item;
+}, ['a', 'b', 'c']);
+bl_stub_http(bl_routes([
+    BL_FB . 'me/assigned_instagram_accounts?' => static fn(): array => bl_json(['data' => [['id' => BL_ACCOUNT, 'username' => 'wombatnet']]]),
+    BL_FB . 'debug_token?' => static fn(): array => bl_json(['data' => ['is_valid' => true, 'expires_at' => 0]]),
+    BL_FB . BL_ACCOUNT . '/media?' => static fn(): array => bl_json(['data' => $rekeyed_feed]),
+]));
+bl_assert_same('connected', $admin->process_action('ig_connect', ['ig_token' => BL_UNIFIED_TOKEN]), 'a Unified token replaces the Instagram login token');
+bl_assert_same('unified', BioLinks_DB::get_config('ig_token_kind'), 'the replacement is stored as Unified login');
+bl_assert_same(2, bl_post_link_count(), 'switching kinds keeps every post link and adds none');
+bl_assert_same(3, count(BioLinks_DB::get_ig_media_list()), 'switching kinds adds no duplicate posts');
+foreach ($links_before as $ig_id => $link_id) {
+    $row = BioLinks_DB::get_ig_media(bl_media_id("uni-$ig_id"));
+    bl_assert_same($link_id, (int) ($row->link_id ?? 0), "post $ig_id keeps its link under its new ID");
+    bl_assert_same(1, (int) ($row->on_instagram ?? 0), "post $ig_id is not flagged as gone from Instagram");
+}
+bl_assert_same(3, (int) BioLinks_DB::get_link($links_before['a'])->click_count, 'switching kinds keeps the clicks of post a');
+bl_assert_same(5, (int) BioLinks_DB::get_link($links_before['b'])->click_count, 'switching kinds keeps the clicks of post b');
+bl_assert(bl_public_by_link($links_before['b']) !== null, 'a linked post stays on the public page after switching kinds');
+
+// Status of a Unified login connection: never, unknown or a date, and never "renew".
+BioLinks_DB::set_config('ig_last_sync', (string) time());
+BioLinks_DB::set_config('ig_last_error', '');
+$date_format = get_option('date_format');
+$soon = time() + 3 * DAY_IN_SECONDS;
+$later = time() + 40 * DAY_IN_SECONDS;
+$states = [
+    'never' => ['never expires', 'a Unified token that never expires says so'],
+    '' => ['expiry unknown', 'a Unified token with an unknown expiry says so'],
+    (string) $later => ['Access token expires on ' . wp_date($date_format, $later), 'a Unified token with a date shows it'],
+    (string) $soon => ['Access token expires on ' . wp_date($date_format, $soon), 'a Unified token close to expiry shows the date'],
+];
+foreach ($states as $expires => [$phrase, $message]) {
+    BioLinks_DB::set_config('ig_token_expires', (string) $expires);
+    $html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram'], [$admin, 'render_tab']);
+    $notice = bl_with_get(['page' => 'biolinks', 'tab' => 'page'], [$admin, 'render_health_notice']);
+    bl_assert(str_contains($html, $phrase), $message);
+    bl_assert(!str_contains($html . $notice, '1970'), "a Unified token never shows a 1970 date (expires '$expires')");
+    bl_assert(!str_contains($html . $notice, 'Sync now in the Instagram tab to renew'), "a Unified token is never offered a renewal by Sync now (expires '$expires')");
+    bl_assert(!str_contains($html . $notice, BL_UNIFIED_TOKEN), "the page source never contains the Unified token (expires '$expires')");
+    bl_assert(str_contains($html, 'Connected as @wombatnet'), "the Unified status names the account (expires '$expires')");
+}
+foreach (['never', ''] as $expires) {
+    BioLinks_DB::set_config('ig_token_expires', $expires);
+    bl_assert_same('', bl_with_get(['page' => 'biolinks', 'tab' => 'page'], [$admin, 'render_health_notice']), "no expiry warning for a Unified token whose expiry is '$expires'");
+}
+BioLinks_DB::set_config('ig_token_expires', (string) $soon);
+$notice = bl_with_get(['page' => 'biolinks', 'tab' => 'page'], [$admin, 'render_health_notice']);
+bl_assert(str_contains($notice, 'The Instagram access token expires on ' . wp_date($date_format, $soon)), 'the health notice warns about a Unified token close to expiry');
+bl_assert(str_contains($notice, 'Generate a new token'), 'the warning tells staff to generate a new token');
+bl_assert(!str_contains(strtolower($notice), 'renew'), 'the warning for a Unified token never says renew');
+$html = bl_with_get(['page' => 'biolinks', 'tab' => 'instagram'], [$admin, 'render_tab']);
+bl_assert(str_contains($html, 'Generate a new token'), 'the Instagram tab warns about a Unified token close to expiry');
+bl_assert(!str_contains(strtolower($html), 'renew'), 'the Instagram tab never says renew for a Unified token');
 
 bl_done();
