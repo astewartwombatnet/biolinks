@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # BioLinks upstream ships zero external HTTP calls. The WombatNET fork allows
 # exactly two server-side exceptions, both for the Instagram sync:
-#   1. the Graph API client, includes/class-biolinks-instagram.php;
+#   1. the Graph API client, includes/class-biolinks-instagram.php, which may
+#      name no host but https://graph.instagram.com and https://graph.facebook.com;
 #   2. the image download, a single download_url() in BioLinks_Sync::import_image().
 # The public page and the admin assets still make no third-party request.
 set -uo pipefail
@@ -28,6 +29,14 @@ if [ "$downloads" -eq 1 ] && ! printf '%s\n' "$import_body" | grep -qE 'download
 includes/class-biolinks-sync.php calls download_url() outside import_image()"
 fi
 
+client_hosts=$(grep -noE "[a-zA-Z][a-zA-Z0-9+.-]*://[^/'\"[:space:]]*" includes/class-biolinks-instagram.php 2>/dev/null \
+  | grep -vE '^[0-9]+:https://graph\.(instagram|facebook)\.com$' || true)
+if [ -n "$client_hosts" ]; then
+  php_hits="$php_hits
+includes/class-biolinks-instagram.php names a host other than https://graph.instagram.com or https://graph.facebook.com:
+$client_hosts"
+fi
+
 asset_hits=$(grep -rnE "src=['\"]https?://|@import[[:space:]]+url\(['\"]?https?://|(^|[^_[:alnum:]])url\(['\"]?https?://|fetch\(['\"]https?://|XMLHttpRequest|navigator\.sendBeacon\(['\"]https?://" \
   --include='*.php' --include='*.js' --include='*.css' "${paths[@]}" 2>/dev/null | grep -v 'assets/vendor' || true)
 
@@ -36,4 +45,4 @@ if [ -n "$php_hits$asset_hits" ]; then
   exit 1
 fi
 
-printf 'ok    no external HTTP call outside assets/vendor, the Instagram client and import_image()\n'
+printf 'ok    no external HTTP call outside assets/vendor, the Instagram client (graph.instagram.com, graph.facebook.com) and import_image()\n'

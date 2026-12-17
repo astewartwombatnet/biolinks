@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "POT-Creation-Date: 2026-05-13 00:00+0000\n"
-"PO-Revision-Date: 2026-12-17T03:38:25+00:00\n"
+"PO-Revision-Date: 2026-12-17T03:44:01+00:00\n"
 "Language: fr_FR\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
@@ -584,7 +584,7 @@ msgstr ""
 
 #: includes/class-biolinks-instagram.php:92
 msgid "The Instagram account for this access token is not known. Paste the token again under \"Replace access token\" in the Instagram tab."
-msgstr ""
+msgstr "Le compte Instagram de ce jeton d'accès est inconnu. Collez à nouveau le jeton sous \"Replace access token\" dans l'onglet Instagram."
 
 #. translators: %s: error message from the HTTP transport
 #: includes/class-biolinks-instagram.php:246
@@ -610,7 +610,7 @@ msgstr ""
 #: includes/class-biolinks-posts-admin.php:177
 #, php-format
 msgid "The Instagram access token expires on %s. Generate a new token in the Meta App Dashboard and paste it under \"Replace access token\" in the Instagram tab."
-msgstr ""
+msgstr "Le jeton d'accès Instagram expire le %s. Générez un nouveau jeton dans le Meta App Dashboard et collez-le sous \"Replace access token\" dans l'onglet Instagram."
 
 #. translators: %s: date the Instagram access token expires
 #: includes/class-biolinks-posts-admin.php:183
@@ -698,37 +698,37 @@ msgstr ""
 
 #: includes/class-biolinks-posts-admin.php:307
 msgid "Follow the steps for your Meta app. Apps created since late October 2026 only offer API setup with Unified login."
-msgstr ""
+msgstr "Suivez les étapes correspondant à votre application Meta. Les applications créées depuis fin octobre 2026 ne proposent que API setup with Unified login."
 
 #: includes/class-biolinks-posts-admin.php:309
 msgid "New Meta app: API setup with Unified login"
-msgstr ""
+msgstr "Nouvelle application Meta : API setup with Unified login"
 
 #: includes/class-biolinks-posts-admin.php:311
 msgid "Make sure the Instagram account is a Business or Creator account and belongs to your business portfolio."
-msgstr ""
+msgstr "Vérifiez que le compte Instagram est un compte professionnel (Business ou Creator) et qu'il appartient à votre portefeuille d'entreprise."
 
 #: includes/class-biolinks-posts-admin.php:312
 msgid "Make sure the Meta app is owned by that portfolio (in Meta Business Suite: Settings > Accounts > Apps > Add > Connect an app ID) and has the \"Manage messaging & content on Instagram\" use case."
-msgstr ""
+msgstr "Vérifiez que l'application Meta appartient à ce portefeuille (dans Meta Business Suite : Settings > Accounts > Apps > Add > Connect an app ID) et qu'elle a le cas d'usage \"Manage messaging & content on Instagram\"."
 
 #: includes/class-biolinks-posts-admin.php:313
 msgid "In the app, go to Use cases > Manage messaging & content on Instagram > Customize > API setup with Unified login."
-msgstr ""
+msgstr "Dans l'application, allez dans Use cases > Manage messaging & content on Instagram > Customize > API setup with Unified login."
 
 #. translators: %s: address of this website
 #: includes/class-biolinks-posts-admin.php:317
 #, php-format
 msgid "Create a configuration and check that its preview says the token never expires. Keep the instagram_basic permission (remove the others if Meta allows it) and enter your website address (%s) as the redirect URL."
-msgstr ""
+msgstr "Créez une configuration et vérifiez que son aperçu indique que le jeton n'expire jamais. Gardez l'autorisation instagram_basic (retirez les autres si Meta le permet) et saisissez l'adresse de votre site (%s) comme URL de redirection."
 
 #: includes/class-biolinks-posts-admin.php:321
 msgid "Under \"Generate access tokens\", add the Instagram account as an Instagram Tester, then accept the invite on instagram.com (Settings > Website permissions > Apps and websites > Tester Invites)."
-msgstr ""
+msgstr "Sous \"Generate access tokens\", ajoutez le compte Instagram comme Instagram Tester, puis acceptez l'invitation sur instagram.com (Settings > Website permissions > Apps and websites > Tester Invites)."
 
 #: includes/class-biolinks-posts-admin.php:322
 msgid "Leave \"Require App Secret\" turned off, then press Generate token and copy the token."
-msgstr ""
+msgstr "Laissez \"Require App Secret\" désactivé, puis cliquez sur Generate token et copiez le jeton."
 
 #: includes/class-biolinks-posts-admin.php:323
 #: includes/class-biolinks-posts-admin.php:332
@@ -737,7 +737,7 @@ msgstr ""
 
 #: includes/class-biolinks-posts-admin.php:327
 msgid "Older Meta app: API setup with Instagram login"
-msgstr ""
+msgstr "Ancienne application Meta : API setup with Instagram login"
 
 #: includes/class-biolinks-posts-admin.php:329
 msgid "Make sure the Instagram account is a Business or Creator account."
@@ -761,15 +761,15 @@ msgstr ""
 
 #: includes/class-biolinks-posts-admin.php:353
 msgid "Instagram account ID (only if BioLinks asks for it)"
-msgstr ""
+msgstr "ID du compte Instagram (seulement si BioLinks le demande)"
 
 #: includes/class-biolinks-posts-admin.php:355
 msgid "Instagram account ID"
-msgstr ""
+msgstr "ID du compte Instagram"
 
 #: includes/class-biolinks-posts-admin.php:358
 msgid "Leave this empty unless connecting says the token gives access to no account or to several. Then enter the account ID shown next to the Instagram account under \"Generate access tokens\" in the Meta App Dashboard, or the one the error lists."
-msgstr ""
+msgstr "Laissez ce champ vide, sauf si la connexion indique que le jeton ne donne accès à aucun compte ou à plusieurs. Saisissez alors l'ID affiché à côté du compte Instagram sous \"Generate access tokens\" dans le Meta App Dashboard, ou celui indiqué dans l'erreur."
 
 #. translators: %s: Instagram username
 #: includes/class-biolinks-posts-admin.php:372
@@ -779,7 +779,7 @@ msgstr ""
 
 #: includes/class-biolinks-posts-admin.php:380
 msgid "Access token never expires."
-msgstr ""
+msgstr "Le jeton d'accès n'expire jamais."
 
 #. translators: %s: date the Instagram access token expires
 #: includes/class-biolinks-posts-admin.php:383
@@ -789,7 +789,7 @@ msgstr ""
 
 #: includes/class-biolinks-posts-admin.php:385
 msgid "Access token expiry unknown: Meta did not say when it expires. If Instagram rejects it, generate a new token."
-msgstr ""
+msgstr "Expiration du jeton d'accès inconnue : Meta n'a pas indiqué quand il expire. Si Instagram le refuse, générez un nouveau jeton."
 
 #. translators: %s: time since the last sync, for example "2 hours"
 #: includes/class-biolinks-posts-admin.php:391
@@ -903,13 +903,13 @@ msgstr ""
 
 #: includes/class-biolinks-sync.php:131
 msgid "This access token does not give access to any Instagram account. In the Meta App Dashboard, check that the Instagram account was added under Generate access tokens and accepted the Instagram Tester invite, then generate a new token. If the account is set up and this still happens, enter its Instagram account ID with the token."
-msgstr ""
+msgstr "Ce jeton d'accès ne donne accès à aucun compte Instagram. Dans le Meta App Dashboard, vérifiez que le compte Instagram a été ajouté sous Generate access tokens et a accepté l'invitation Instagram Tester, puis générez un nouveau jeton. Si le compte est configuré et que cela se produit encore, saisissez son ID de compte Instagram avec le jeton."
 
 #. translators: %s: list of Instagram accounts, each as @username followed by its ID in brackets
 #: includes/class-biolinks-sync.php:141
 #, php-format
 msgid "This access token gives access to several Instagram accounts: %s. Enter the ID of the one to show as the Instagram account ID, then connect again."
-msgstr ""
+msgstr "Ce jeton d'accès donne accès à plusieurs comptes Instagram : %s. Saisissez l'ID de celui à afficher comme ID du compte Instagram, puis connectez-vous à nouveau."
 
 #: includes/class-biolinks-sync.php:165
 msgid "Instagram is not connected. Paste an access token in the Instagram tab."
@@ -931,7 +931,7 @@ msgstr ""
 
 #: includes/class-biolinks-sync.php:442
 msgid "Meta refused access to the Instagram posts. Check that the token's configuration includes the instagram_basic permission, then generate a new token."
-msgstr ""
+msgstr "Meta a refusé l'accès aux publications Instagram. Vérifiez que la configuration du jeton inclut l'autorisation instagram_basic, puis générez un nouveau jeton."
 
 #: includes/icons.php:69
 msgid "-- None --"

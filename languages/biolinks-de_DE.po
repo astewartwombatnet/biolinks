@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "POT-Creation-Date: 2026-04-20 00:00+0000\n"
-"PO-Revision-Date: 2026-12-17T03:38:25+00:00\n"
+"PO-Revision-Date: 2026-12-17T03:44:01+00:00\n"
 "Language: de_DE\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
@@ -584,7 +584,7 @@ msgstr ""
 
 #: includes/class-biolinks-instagram.php:92
 msgid "The Instagram account for this access token is not known. Paste the token again under \"Replace access token\" in the Instagram tab."
-msgstr ""
+msgstr "Das Instagram-Konto zu diesem Zugriffstoken ist nicht bekannt. Fügen Sie das Token im Instagram-Tab unter \"Replace access token\" erneut ein."
 
 #. translators: %s: error message from the HTTP transport
 #: includes/class-biolinks-instagram.php:246
@@ -610,7 +610,7 @@ msgstr ""
 #: includes/class-biolinks-posts-admin.php:177
 #, php-format
 msgid "The Instagram access token expires on %s. Generate a new token in the Meta App Dashboard and paste it under \"Replace access token\" in the Instagram tab."
-msgstr ""
+msgstr "Das Instagram-Zugriffstoken läuft am %s ab. Erzeugen Sie im Meta App Dashboard ein neues Token und fügen Sie es im Instagram-Tab unter \"Replace access token\" ein."
 
 #. translators: %s: date the Instagram access token expires
 #: includes/class-biolinks-posts-admin.php:183
@@ -698,37 +698,37 @@ msgstr ""
 
 #: includes/class-biolinks-posts-admin.php:307
 msgid "Follow the steps for your Meta app. Apps created since late October 2026 only offer API setup with Unified login."
-msgstr ""
+msgstr "Folgen Sie den Schritten für Ihre Meta-App. Seit Ende Oktober 2026 erstellte Apps bieten nur noch API setup with Unified login an."
 
 #: includes/class-biolinks-posts-admin.php:309
 msgid "New Meta app: API setup with Unified login"
-msgstr ""
+msgstr "Neue Meta-App: API setup with Unified login"
 
 #: includes/class-biolinks-posts-admin.php:311
 msgid "Make sure the Instagram account is a Business or Creator account and belongs to your business portfolio."
-msgstr ""
+msgstr "Stellen Sie sicher, dass das Instagram-Konto ein Business- oder Creator-Konto ist und zu Ihrem Business-Portfolio gehört."
 
 #: includes/class-biolinks-posts-admin.php:312
 msgid "Make sure the Meta app is owned by that portfolio (in Meta Business Suite: Settings > Accounts > Apps > Add > Connect an app ID) and has the \"Manage messaging & content on Instagram\" use case."
-msgstr ""
+msgstr "Stellen Sie sicher, dass die Meta-App diesem Portfolio gehört (in der Meta Business Suite: Settings > Accounts > Apps > Add > Connect an app ID) und den Anwendungsfall \"Manage messaging & content on Instagram\" hat."
 
 #: includes/class-biolinks-posts-admin.php:313
 msgid "In the app, go to Use cases > Manage messaging & content on Instagram > Customize > API setup with Unified login."
-msgstr ""
+msgstr "Öffnen Sie in der App Use cases > Manage messaging & content on Instagram > Customize > API setup with Unified login."
 
 #. translators: %s: address of this website
 #: includes/class-biolinks-posts-admin.php:317
 #, php-format
 msgid "Create a configuration and check that its preview says the token never expires. Keep the instagram_basic permission (remove the others if Meta allows it) and enter your website address (%s) as the redirect URL."
-msgstr ""
+msgstr "Erstellen Sie eine Konfiguration und prüfen Sie, dass ihre Vorschau angibt, dass das Token nie abläuft. Behalten Sie die Berechtigung instagram_basic (entfernen Sie die anderen, wenn Meta es zulässt) und geben Sie die Adresse Ihrer Website (%s) als Weiterleitungs-URL ein."
 
 #: includes/class-biolinks-posts-admin.php:321
 msgid "Under \"Generate access tokens\", add the Instagram account as an Instagram Tester, then accept the invite on instagram.com (Settings > Website permissions > Apps and websites > Tester Invites)."
-msgstr ""
+msgstr "Fügen Sie unter \"Generate access tokens\" das Instagram-Konto als Instagram Tester hinzu und nehmen Sie dann die Einladung auf instagram.com an (Settings > Website permissions > Apps and websites > Tester Invites)."
 
 #: includes/class-biolinks-posts-admin.php:322
 msgid "Leave \"Require App Secret\" turned off, then press Generate token and copy the token."
-msgstr ""
+msgstr "Lassen Sie \"Require App Secret\" ausgeschaltet, klicken Sie dann auf Generate token und kopieren Sie das Token."
 
 #: includes/class-biolinks-posts-admin.php:323
 #: includes/class-biolinks-posts-admin.php:332
@@ -737,7 +737,7 @@ msgstr ""
 
 #: includes/class-biolinks-posts-admin.php:327
 msgid "Older Meta app: API setup with Instagram login"
-msgstr ""
+msgstr "Ältere Meta-App: API setup with Instagram login"
 
 #: includes/class-biolinks-posts-admin.php:329
 msgid "Make sure the Instagram account is a Business or Creator account."
@@ -761,15 +761,15 @@ msgstr ""
 
 #: includes/class-biolinks-posts-admin.php:353
 msgid "Instagram account ID (only if BioLinks asks for it)"
-msgstr ""
+msgstr "Instagram-Konto-ID (nur wenn BioLinks danach fragt)"
 
 #: includes/class-biolinks-posts-admin.php:355
 msgid "Instagram account ID"
-msgstr ""
+msgstr "Instagram-Konto-ID"
 
 #: includes/class-biolinks-posts-admin.php:358
 msgid "Leave this empty unless connecting says the token gives access to no account or to several. Then enter the account ID shown next to the Instagram account under \"Generate access tokens\" in the Meta App Dashboard, or the one the error lists."
-msgstr ""
+msgstr "Lassen Sie dieses Feld leer, außer die Verbindung meldet, dass das Token Zugriff auf kein Konto oder auf mehrere gibt. Geben Sie dann die Konto-ID ein, die im Meta App Dashboard unter \"Generate access tokens\" neben dem Instagram-Konto steht, oder die in der Fehlermeldung genannte."
 
 #. translators: %s: Instagram username
 #: includes/class-biolinks-posts-admin.php:372
@@ -779,7 +779,7 @@ msgstr ""
 
 #: includes/class-biolinks-posts-admin.php:380
 msgid "Access token never expires."
-msgstr ""
+msgstr "Das Zugriffstoken läuft nie ab."
 
 #. translators: %s: date the Instagram access token expires
 #: includes/class-biolinks-posts-admin.php:383
@@ -789,7 +789,7 @@ msgstr ""
 
 #: includes/class-biolinks-posts-admin.php:385
 msgid "Access token expiry unknown: Meta did not say when it expires. If Instagram rejects it, generate a new token."
-msgstr ""
+msgstr "Ablauf des Zugriffstokens unbekannt: Meta hat nicht angegeben, wann es abläuft. Wenn Instagram es ablehnt, erzeugen Sie ein neues Token."
 
 #. translators: %s: time since the last sync, for example "2 hours"
 #: includes/class-biolinks-posts-admin.php:391
@@ -903,13 +903,13 @@ msgstr ""
 
 #: includes/class-biolinks-sync.php:131
 msgid "This access token does not give access to any Instagram account. In the Meta App Dashboard, check that the Instagram account was added under Generate access tokens and accepted the Instagram Tester invite, then generate a new token. If the account is set up and this still happens, enter its Instagram account ID with the token."
-msgstr ""
+msgstr "Dieses Zugriffstoken gibt Zugriff auf kein Instagram-Konto. Prüfen Sie im Meta App Dashboard, dass das Instagram-Konto unter Generate access tokens hinzugefügt wurde und die Instagram-Tester-Einladung angenommen hat, und erzeugen Sie dann ein neues Token. Wenn das Konto eingerichtet ist und dies trotzdem passiert, geben Sie seine Instagram-Konto-ID zusammen mit dem Token ein."
 
 #. translators: %s: list of Instagram accounts, each as @username followed by its ID in brackets
 #: includes/class-biolinks-sync.php:141
 #, php-format
 msgid "This access token gives access to several Instagram accounts: %s. Enter the ID of the one to show as the Instagram account ID, then connect again."
-msgstr ""
+msgstr "Dieses Zugriffstoken gibt Zugriff auf mehrere Instagram-Konten: %s. Geben Sie die ID des anzuzeigenden Kontos als Instagram-Konto-ID ein und verbinden Sie sich erneut."
 
 #: includes/class-biolinks-sync.php:165
 msgid "Instagram is not connected. Paste an access token in the Instagram tab."
@@ -931,7 +931,7 @@ msgstr ""
 
 #: includes/class-biolinks-sync.php:442
 msgid "Meta refused access to the Instagram posts. Check that the token's configuration includes the instagram_basic permission, then generate a new token."
-msgstr ""
+msgstr "Meta hat den Zugriff auf die Instagram-Beiträge verweigert. Prüfen Sie, dass die Konfiguration des Tokens die Berechtigung instagram_basic enthält, und erzeugen Sie dann ein neues Token."
 
 #: includes/icons.php:69
 msgid "-- None --"

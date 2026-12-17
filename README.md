@@ -56,7 +56,7 @@ This repository is WombatNET's fork of BioLinks. It adds an Instagram post grid 
 **BioLinks > Instagram** lists the latest Instagram posts. Click a post to give it a link URL and an optional label. Linked posts show on the public page as a grid of square tiles below the buttons, and each tile opens its own link. Posts without a link stay off the page. Clicks on a tile count in the Stats tab like any other link.
 
 - The sync reads the latest 50 posts, twice a day and whenever you click **Sync now**.
-- The sync runs on your server and is the only part of the plugin that contacts an outside service (`graph.instagram.com`, plus the post image downloads from Instagram's image servers). Post images are copied into the media library, so neither the public page nor the admin loads anything from Instagram.
+- The sync runs on your server and is the only part of the plugin that contacts an outside service (Meta's Graph API at `graph.facebook.com` or `graph.instagram.com`, depending on the token, plus the post image downloads from Instagram's image servers). Post images are copied into the media library, so neither the public page nor the admin loads anything from Instagram.
 - A linked post whose image is not in the media library stays off the page. Its tile says **Not on your page: image missing**, and the tab and an admin-wide notice count such posts. Each sync tries the import again, asking Instagram for a fresh image link first (Instagram's image links expire). If you delete an `instagram-*.jpg` file from the media library, the next sync copies it back, as long as the post is still on Instagram.
 - Some posts come from Instagram without any image: a reel or video with no cover, or a post whose image Instagram withholds. Such a post cannot appear on the page. Its tile says **Not on your page: no image from Instagram** (or **No image from Instagram** before it is linked), and its edit panel says what to do: change the post's cover on Instagram, or link a different post. The sync checks such a post again at least once a day, so a new cover is picked up without anything else to do.
 - Removing a post's link also deletes that link's click history.
@@ -65,19 +65,41 @@ This repository is WombatNET's fork of BioLinks. It adds an Instagram post grid 
 
 ### One-off Meta setup
 
+Meta offers two routes. Apps created since late October 2026 only offer the first one, **API setup with Unified login**. Older apps may still use **API setup with Instagram login**. BioLinks accepts a token from either and works out which kind it is.
+
+#### New Meta app: API setup with Unified login
+
+1. Make sure the Instagram account is a Business or Creator account and belongs to your business portfolio.
+2. Make sure the Meta app is owned by that portfolio (in Meta Business Suite: **Settings > Accounts > Apps > Add > Connect an app ID**) and has the "Manage messaging & content on Instagram" use case.
+3. In the app, go to **Use cases > Manage messaging & content on Instagram > Customize > API setup with Unified login**.
+4. Create a configuration and check that its preview says the token never expires. Keep the `instagram_basic` permission (remove the others if Meta allows it) and enter your website address as the redirect URL.
+5. Under "Generate access tokens", add the Instagram account as an Instagram Tester, then accept the invite on instagram.com (**Settings > Website permissions > Apps and websites > Tester Invites**).
+6. Leave "Require App Secret" turned off, then press **Generate token** and copy the token.
+7. Paste the token in **BioLinks > Instagram** and click **Connect**.
+
+If connecting says the token gives access to no Instagram account or to several, open **Instagram account ID (only if BioLinks asks for it)** under the token field, enter the account ID (shown next to the account under "Generate access tokens", or listed in the error), and connect again.
+
+#### Older Meta app: API setup with Instagram login
+
 1. Make sure the Instagram account is a Business or Creator account.
 2. In the Meta App Dashboard, create an app and add the "Instagram API with Instagram Login" product.
 3. Under "Generate access tokens", add the Instagram account and generate a token.
-4. Paste the token in **BioLinks > Instagram** and click **Connect**. Stray spaces are trimmed. A token Instagram refuses is not stored, and the tab says why.
+4. Paste the token in **BioLinks > Instagram** and click **Connect**.
 
-### Token renewal and the warning
+Stray spaces are trimmed. A token Meta refuses is not stored, and the tab says why.
 
-The token lasts 60 days and renews itself: the twice daily sync, and **Sync now**, refresh it once it is at least a day old and expires within 30 days. When you connect, the plugin also refreshes a pasted token that is more than a day old, so the expiry it shows is the real one. The Instagram tab shows when the token expires and when the last sync ran.
+### Token expiry and the warning
 
-A "BioLinks Instagram" warning appears across the admin when the last sync or token renewal failed, the token expires within 7 days, no sync has succeeded for 2 days, or a linked post is missing its image. The page itself keeps showing the posts it already has, but new posts stop arriving.
+**Unified login tokens** cannot be renewed by BioLinks (that would need the app secret, which BioLinks never stores). When you connect, BioLinks asks Meta once when the token expires. The Instagram tab then says the token never expires, shows its expiry date, or says the expiry is unknown when Meta does not answer. A token that expires gets the 7 day warning below; generate a new one in the Meta App Dashboard before then.
 
-- **Instagram rejected the token** (expired, revoked, or the Instagram password changed): generate a new token in the Meta App Dashboard and paste it under **Replace access token** in the Instagram tab. Stored posts and their links are kept.
-- **The token could not be renewed, or expires soon:** click **Sync now** to try the renewal again. If it still fails, paste a new token under **Replace access token**. Also check that the site's scheduled tasks run (WP-Cron needs site visits, or a real cron job calling `wp-cron.php`).
+**Instagram login tokens** last 60 days and renew themselves: the twice daily sync, and **Sync now**, refresh them once they are at least a day old and expire within 30 days. When you connect, the plugin also refreshes a pasted token that is more than a day old, so the expiry it shows is the real one.
+
+The Instagram tab shows the token's expiry and when the last sync ran. A "BioLinks Instagram" warning appears across the admin when the last sync or token renewal failed, the token expires within 7 days, no sync has succeeded for 2 days, or a linked post is missing its image. The page itself keeps showing the posts it already has, but new posts stop arriving.
+
+- **Instagram rejected the token** (expired, revoked, or the Instagram password changed): generate a new token in the Meta App Dashboard and paste it under **Replace access token** in the Instagram tab. Stored posts and their links are kept, also when the new token is of the other kind.
+- **Meta refused access to the Instagram posts:** the token's configuration lacks the `instagram_basic` permission. Add it, then generate a new token.
+- **The token expires soon:** for a Unified login token, generate a new token and paste it under **Replace access token**.
+- **The token could not be renewed, or expires soon** (Instagram login): click **Sync now** to try the renewal again. If it still fails, paste a new token under **Replace access token**. Also check that the site's scheduled tasks run (WP-Cron needs site visits, or a real cron job calling `wp-cron.php`).
 - **No sync for 2 days:** the scheduled sync is not running. Click **Sync now** (it also puts the schedule back) and check WP-Cron as above.
 
 ### Updates
