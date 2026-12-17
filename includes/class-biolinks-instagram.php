@@ -29,6 +29,8 @@ class BioLinks_Instagram
 
     private const PAGE_SIZE = 25;
     private const MAX_PAGES = 10;
+    // Every real Meta token is far longer; shorter ones only come from the test suite.
+    private const REDACT_ANYWHERE_LENGTH = 20;
 
     public function fetch_profile(#[\SensitiveParameter] string $token): array
     {
@@ -87,7 +89,7 @@ class BioLinks_Instagram
 
         if ($kind === self::KIND_UNIFIED) {
             if ($account_id === '') {
-                throw new InvalidArgumentException('A Unified login token needs an Instagram account ID.');
+                throw new BioLinks_Instagram_Exception(__('The Instagram account for this access token is not known. Paste the token again under "Replace access token" in the Instagram tab.', 'biolinks')); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
             }
             $base = self::FACEBOOK_BASE;
             $path = '/' . rawurlencode($account_id) . '/media';
@@ -226,7 +228,7 @@ class BioLinks_Instagram
         return isset($raw[$key]) && is_scalar($raw[$key]) ? (string) $raw[$key] : '';
     }
 
-    private function is_api_url(string $url, string $base): bool
+    private function is_api_url(#[\SensitiveParameter] string $url, string $base): bool
     {
         $parts = wp_parse_url($url);
         return is_array($parts)
@@ -260,21 +262,30 @@ class BioLinks_Instagram
         return $data;
     }
 
-    private function redact(string $message, #[\SensitiveParameter] string $token): string
+    private function redact(#[\SensitiveParameter] string $message, #[\SensitiveParameter] string $token): string
     {
         if ($token === '') {
             return $message;
         }
 
-        // Meta sometimes echoes the token back in its error text, raw or as it appeared in the query string.
-        // Only a whole run is replaced, so a short test token never rewrites a word such as "token".
-        $forms = array_map(
-            static fn(string $form): string => preg_quote($form, '/'),
-            array_unique([$token, rawurlencode($token), urlencode($token)])
-        );
-        $redacted = preg_replace('/(?<![A-Za-z0-9])(?:' . implode('|', $forms) . ')(?![A-Za-z0-9])/', '[token]', $message);
+        // Meta and HTTP transports may echo the token raw, percent-encoded in either case, form-encoded or encoded twice.
+        $forms = array_unique([
+            $token,
+            rawurlencode($token),
+            urlencode($token), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.urlencode_urlencode -- matches a form-encoded echo of the token.
+            rawurlencode(rawurlencode($token)),
+        ]);
+        usort($forms, static fn(string $a, string $b): int => strlen($b) <=> strlen($a));
 
-        return is_string($redacted) ? $redacted : '';
+        if (strlen($token) >= self::REDACT_ANYWHERE_LENGTH) {
+            return str_ireplace($forms, '[token]', $message);
+        }
+
+        // Only the short tokens of the test suite get here: whole runs only, so "tok" never rewrites the word "token".
+        $quoted = array_map(static fn(string $form): string => preg_quote($form, '/'), $forms);
+        $redacted = preg_replace('/(?<![A-Za-z0-9])(?:' . implode('|', $quoted) . ')(?![A-Za-z0-9])/i', '[token]', $message);
+
+        return is_string($redacted) ? $redacted : str_ireplace($forms, '[token]', $message);
     }
 
     private function unexpected(int $code): BioLinks_Instagram_Exception

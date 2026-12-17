@@ -432,6 +432,56 @@ foreach ([
 
 bl_stub_http([BL_IG => static fn(): array => bl_json(['error' => ['message' => 'The access token is not valid', 'code' => 190]], 400)]);
 $e = bl_catch(static fn() => $api->fetch_profile('tok'));
-bl_assert_same('The access token is not valid', $e?->getMessage(), 'redaction leaves a word that merely contains the token alone');
+bl_assert_same('The access token is not valid', $e?->getMessage(), 'redaction of a short test token leaves a word that merely contains it alone');
+
+$long = 'EAAGm0PX4ZCpsBAsecretSECRET123';
+$long_symbols = 'EAAGm0PX4ZCpsBAsecret+/=';
+foreach ([
+    'a token after a percent-encoded =' => [
+        $long,
+        static fn(string $url): WP_Error => new WP_Error('blocked', 'Request blocked: ' . rawurlencode($url)),
+    ],
+    'a lowercase percent-encoded token' => [
+        $long_symbols,
+        static fn(): array => bl_json(['error' => ['message' => 'Bad token ' . strtr(rawurlencode($long_symbols), ['%2B' => '%2b', '%2F' => '%2f', '%3D' => '%3d']), 'code' => 190]], 400),
+    ],
+    'a token run together with letters and digits' => [
+        $long,
+        static fn(): array => bl_json(['error' => ['message' => "token:{$long}abc or x{$long}9", 'code' => 190]], 400),
+    ],
+    'a doubly encoded token' => [
+        $long_symbols,
+        static fn(): WP_Error => new WP_Error('blocked', 'Blocked ' . rawurlencode(rawurlencode($long_symbols))),
+    ],
+] as $label => [$token, $handler]) {
+    bl_stub_http([BL_FB => $handler, BL_IG => $handler]);
+    foreach ([
+        'fetch_unified_accounts' => static fn() => $api->fetch_unified_accounts($token),
+        'fetch_profile' => static fn() => $api->fetch_profile($token),
+    ] as $method => $call) {
+        $e = bl_catch($call);
+        $message = (string) $e?->getMessage();
+        bl_assert($e !== null, "$method with $label throws");
+        bl_assert(
+            stripos($message, 'EAAGm0PX4ZCpsBAsecret') === false,
+            "$method with $label: the message does not contain the token: $message"
+        );
+        bl_assert(str_contains($message, '[token]'), "$method with $label: the token is replaced with [token]");
+    }
+}
+
+$huge = 'EAA' . str_repeat('x', 40000);
+bl_stub_http([BL_IG => static fn(): array => bl_json(['error' => ['message' => 'Something failed for you', 'code' => 1]], 400)]);
+$e = bl_catch(static fn() => $api->fetch_profile($huge));
+bl_assert_same('Something failed for you', $e?->getMessage(), 'a very long token still leaves the error message intact');
+bl_stub_http([BL_IG => static fn(): array => bl_json(['error' => ['message' => "Bad token $huge.", 'code' => 190]], 400)]);
+$e = bl_catch(static fn() => $api->fetch_profile($huge));
+bl_assert_same('Bad token [token].', $e?->getMessage(), 'a very long token is redacted');
+
+bl_stub_http([]);
+$e = bl_catch(static fn() => $api->fetch_media('EAAtok', 50, 'unified', ''));
+bl_assert($e !== null, 'unified fetch_media without an account ID throws a BioLinks_Instagram_Exception');
+bl_assert(str_contains((string) $e?->getMessage(), 'Replace access token'), 'unified fetch_media without an account ID tells staff to paste the token again: ' . $e?->getMessage());
+bl_assert_same([], bl_request_urls(), 'unified fetch_media without an account ID makes no request');
 
 bl_done();

@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "POT-Creation-Date: 2026-04-20 00:00+0000\n"
-"PO-Revision-Date: 2026-12-16T13:34:26+00:00\n"
+"PO-Revision-Date: 2026-12-17T03:15:51+00:00\n"
 "Language: de_DE\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
@@ -582,14 +582,18 @@ msgstr ""
 msgid "Instagram post of %1$s: %2$s"
 msgstr ""
 
+#: includes/class-biolinks-instagram.php:92
+msgid "The Instagram account for this access token is not known. Paste the token again under \"Replace access token\" in the Instagram tab."
+msgstr ""
+
 #. translators: %s: error message from the HTTP transport
-#: includes/class-biolinks-instagram.php:129
+#: includes/class-biolinks-instagram.php:246
 #, php-format
 msgid "Could not reach Instagram: %s"
 msgstr ""
 
 #. translators: %d: HTTP status code
-#: includes/class-biolinks-instagram.php:151
+#: includes/class-biolinks-instagram.php:294
 #, php-format
 msgid "Unexpected response from Instagram (HTTP %d)"
 msgstr ""
