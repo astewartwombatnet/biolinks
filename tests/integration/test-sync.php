@@ -2,6 +2,8 @@
 require __DIR__ . '/bootstrap.php';
 
 const BL_IG = 'https://graph.instagram.com/';
+const BL_FB = 'https://graph.facebook.com/v27.0/';
+const BL_ACCOUNT = '17841400000000001';
 const BL_CDN = 'https://scontent-syd2-1.cdninstagram.com/';
 const BL_AUTH_MESSAGE = 'Instagram rejected the access token';
 
@@ -60,7 +62,48 @@ function bl_routes(array $feed, array $extra = []): array
         BL_IG . 'refresh_access_token?' => static fn(): array => bl_not_refreshable(),
         BL_IG . 'me/media?' => static fn(): array => bl_json(['data' => $feed]),
         BL_CDN => bl_jpeg_response(),
+        // A token without the IG prefix is tried on graph.facebook.com first, which rejects an Instagram login token.
+        BL_FB => static fn(): array => bl_auth_error(),
     ];
+}
+
+function bl_fb_routes(array $feed, array $extra = []): array
+{
+    return $extra + [
+        BL_FB . 'me/assigned_instagram_accounts?' => static fn(): array => bl_json(['data' => [['id' => BL_ACCOUNT, 'username' => 'wombatnet']]]),
+        BL_FB . 'debug_token?' => static fn(): array => bl_json(['data' => ['is_valid' => true, 'expires_at' => 0]]),
+        BL_FB . BL_ACCOUNT . '/media?' => static fn(): array => bl_json(['data' => $feed]),
+        BL_CDN => bl_jpeg_response(),
+    ];
+}
+
+function bl_graph_error(string $message, int $code, int $status = 400): array
+{
+    return bl_json(['error' => ['message' => $message, 'type' => 'OAuthException', 'code' => $code]], $status);
+}
+
+function bl_urls_on(string $base): array
+{
+    return array_values(array_filter(
+        array_column($GLOBALS['bl_requests'], 'url'),
+        static fn(string $url): bool => str_starts_with($url, $base)
+    ));
+}
+
+function bl_connection(): array
+{
+    $keys = ['ig_token', 'ig_username', 'ig_token_expires', 'ig_token_kind', 'ig_account_id'];
+    return array_combine($keys, array_map([BioLinks_DB::class, 'get_config'], $keys));
+}
+
+function bl_unified_config(string $token = 'EAAtok', string $expires = 'never'): void
+{
+    BioLinks_DB::set_config('ig_token', $token);
+    BioLinks_DB::set_config('ig_token_kind', 'unified');
+    BioLinks_DB::set_config('ig_account_id', BL_ACCOUNT);
+    BioLinks_DB::set_config('ig_username', 'wombatnet');
+    BioLinks_DB::set_config('ig_token_expires', $expires);
+    BioLinks_DB::set_config('ig_token_saved_at', (string) (time() - 2 * DAY_IN_SECONDS));
 }
 
 function bl_catch_throwable(callable $call): ?Throwable
@@ -119,7 +162,7 @@ function bl_media_requests(): array
     ));
 }
 
-$ig_keys = ['ig_token', 'ig_username', 'ig_token_expires', 'ig_token_saved_at', 'ig_last_sync', 'ig_last_error'];
+$ig_keys = ['ig_token', 'ig_username', 'ig_token_expires', 'ig_token_saved_at', 'ig_last_sync', 'ig_last_error', 'ig_token_kind', 'ig_account_id'];
 
 bl_assert_same('biolinks_ig_sync', BioLinks_Sync::CRON_HOOK, 'cron hook name');
 bl_assert_same(50, BioLinks_Sync::MEDIA_LIMIT, 'media limit');
@@ -698,6 +741,343 @@ bl_stub_http(bl_routes($small_feed, [
 bl_assert_same('renewed', BioLinks_DB::get_config('ig_token'), 'an older pasted token is swapped for its refreshed one');
 bl_assert(abs((int) BioLinks_DB::get_config('ig_token_expires') - (time() + 5184000)) <= 5, 'the refreshed expiry is stored on connect');
 bl_assert(str_ends_with(bl_media_requests()[2] ?? '', 'access_token=renewed'), 'the first sync uses the refreshed token');
+
+// --- Unified login (graph.facebook.com) ---
+
+$uni_feed = [
+    bl_feed_item('u1', '2026-12-03T00:00:00+0000'),
+    bl_feed_item('u2', '2026-12-02T00:00:00+0000'),
+];
+
+// A token without the IG prefix is tried as a Unified login token first, and never renewed.
+bl_reset();
+bl_stub_http(bl_fb_routes($uni_feed));
+$profile = (new BioLinks_Sync())->connect(" EAAtok \n");
+bl_assert_same(['id' => BL_ACCOUNT, 'username' => 'wombatnet'], $profile, 'a Unified connect returns the assigned account');
+$urls = array_column($GLOBALS['bl_requests'], 'url');
+bl_assert(
+    str_starts_with($urls[0] ?? '', BL_FB . 'me/assigned_instagram_accounts?fields=id,username'),
+    'a token without the IG prefix is tried on graph.facebook.com first: ' . ($urls[0] ?? '')
+);
+bl_assert_same([], bl_urls_on(BL_IG), 'a Unified connect makes no request to graph.instagram.com, refresh included');
+bl_assert(
+    in_array(BL_FB . 'debug_token?input_token=EAAtok&access_token=EAAtok', $urls, true),
+    'a Unified connect reads the expiry once with debug_token'
+);
+bl_assert_same(
+    ['ig_token' => 'EAAtok', 'ig_username' => 'wombatnet', 'ig_token_expires' => 'never', 'ig_token_kind' => 'unified', 'ig_account_id' => BL_ACCOUNT],
+    bl_connection(),
+    'a Unified connect stores the token, account, kind and a token that never expires'
+);
+bl_assert(abs((int) BioLinks_DB::get_config('ig_token_saved_at') - time()) <= 5, 'a Unified connect stamps ig_token_saved_at');
+bl_assert_same('', BioLinks_DB::get_config('ig_last_error'), 'a Unified connect has no error');
+bl_assert(
+    str_starts_with(bl_urls_on(BL_FB . BL_ACCOUNT . '/media?')[0] ?? '', BL_FB . BL_ACCOUNT . '/media?fields=' . BioLinks_Instagram::MEDIA_FIELDS . '&limit=25&'),
+    'a Unified sync reads the media of the stored account on graph.facebook.com'
+);
+bl_assert_same(2, count(BioLinks_DB::get_ig_media_list()), 'a Unified connect runs the first sync');
+bl_assert_same(2, bl_imported_count(), 'a Unified sync imports the images');
+bl_assert_same('unified', BioLinks_Sync::token_kind(), 'token_kind says unified');
+bl_assert_same(null, BioLinks_Sync::token_expiry(), 'token_expiry is null for a token that never expires');
+bl_assert_same(false, BioLinks_Sync::expires_soon(), 'a token that never expires never expires soon');
+bl_assert_same(false, BioLinks_Sync::token_needs_attention(), 'a fresh Unified connection needs no attention');
+
+foreach ([
+    'a date' => [static fn(): array => bl_json(['data' => ['is_valid' => true, 'expires_at' => 1900000000]]), '1900000000', 1900000000],
+    'an error' => [static fn(): array => bl_graph_error('Unsupported get request', 100), '', 0],
+    'is_valid false' => [static fn(): array => bl_json(['data' => ['is_valid' => false, 'expires_at' => 1900000000]]), '', 0],
+    'a transport error' => [static fn(): WP_Error => new WP_Error('http_request_failed', 'timed out'), '', 0],
+] as $label => [$handler, $stored, $expiry]) {
+    bl_reset();
+    bl_stub_http(bl_fb_routes($uni_feed, [BL_FB . 'debug_token?' => $handler]));
+    $e = bl_catch_throwable(static fn() => (new BioLinks_Sync())->connect('EAAtok'));
+    bl_assert_same(null, $e, "debug_token answering $label does not stop the connection");
+    bl_assert_same($stored, BioLinks_DB::get_config('ig_token_expires'), "debug_token answering $label stores the right expiry");
+    bl_assert_same($expiry, BioLinks_Sync::token_expiry(), "token_expiry after debug_token answering $label");
+    bl_assert_same('unified', BioLinks_DB::get_config('ig_token_kind'), "debug_token answering $label still connects as unified");
+    bl_assert_same(false, BioLinks_Sync::token_needs_attention(), "debug_token answering $label needs no attention");
+}
+
+// A token with the IG prefix is tried on graph.instagram.com first and keeps today's behaviour.
+bl_unified_config();
+bl_stub_http(bl_routes($small_feed));
+(new BioLinks_Sync())->connect('IGAAtok');
+bl_assert(str_starts_with($GLOBALS['bl_requests'][0]['url'] ?? '', BL_IG . 'me?fields=id,username'), 'an IG token is tried on graph.instagram.com first');
+bl_assert_same([], bl_urls_on('https://graph.facebook.com/'), 'an accepted IG token makes no request to graph.facebook.com');
+bl_assert_same('instagram', BioLinks_DB::get_config('ig_token_kind'), 'an IG token connects as instagram');
+bl_assert_same('', BioLinks_DB::get_config('ig_account_id'), 'an Instagram login connection clears the account ID');
+bl_assert(abs((int) BioLinks_DB::get_config('ig_token_expires') - (time() + 60 * DAY_IN_SECONDS)) <= 5, 'an Instagram login connection still falls back to 60 days');
+bl_assert(in_array(BL_IG . 'refresh_access_token?grant_type=ig_refresh_token&access_token=IGAAtok', bl_urls_on(BL_IG), true), 'an Instagram login connection still refreshes once at connect');
+bl_assert_same('instagram', BioLinks_Sync::token_kind(), 'token_kind says instagram');
+
+// The second route is tried only when the first rejects the token.
+bl_reset();
+bl_stub_http(bl_routes($small_feed));
+(new BioLinks_Sync())->connect('EAAtok');
+bl_assert(str_starts_with($GLOBALS['bl_requests'][0]['url'] ?? '', BL_FB . 'me/assigned_instagram_accounts?'), 'the Unified route is tried first');
+bl_assert(str_starts_with(bl_urls_on(BL_IG)[0] ?? '', BL_IG . 'me?fields=id,username'), 'a token graph.facebook.com rejects is tried on graph.instagram.com');
+bl_assert_same('instagram', BioLinks_DB::get_config('ig_token_kind'), 'the fallback connects as instagram');
+bl_assert_same('EAAtok', BioLinks_DB::get_config('ig_token'), 'the fallback stores the token');
+bl_assert_same(3, count(BioLinks_DB::get_ig_media_list()), 'the fallback syncs through graph.instagram.com');
+
+foreach (['EAAtok' => ['Facebook says no', 190], 'IGtok' => ['Instagram says no', 102]] as $token => [$first_message, $first_code]) {
+    bl_reset();
+    BioLinks_DB::set_config('ig_last_error', 'old error');
+    bl_stub_http([
+        BL_FB => static fn(): array => bl_graph_error('Facebook says no', 190),
+        BL_IG => static fn(): array => bl_graph_error('Instagram says no', 102),
+    ]);
+    $e = bl_catch_throwable(static fn() => (new BioLinks_Sync())->connect($token));
+    bl_assert($e instanceof BioLinks_Instagram_Exception && $e->is_auth_error(), "$token rejected by both hosts throws an auth error");
+    bl_assert_same($first_message, $e?->getMessage(), "$token rejected by both hosts reports the first host tried");
+    bl_assert_same($first_code, $e?->getCode(), "$token rejected by both hosts keeps the first code");
+    bl_assert(str_starts_with(BioLinks_Sync::describe($e), BL_AUTH_MESSAGE), "$token rejected by both hosts is described as rejected");
+    bl_assert_same(['ig_token' => '', 'ig_username' => '', 'ig_token_expires' => '', 'ig_token_kind' => '', 'ig_account_id' => ''], bl_connection(), "$token rejected by both hosts stores nothing");
+    bl_assert_same('old error', BioLinks_DB::get_config('ig_last_error'), "$token rejected by both hosts leaves the sync health alone");
+    bl_assert_same(false, wp_next_scheduled(BioLinks_Sync::CRON_HOOK), "$token rejected by both hosts schedules nothing");
+    bl_assert_same(1, count(bl_urls_on(BL_FB)), "$token rejected by both hosts asks graph.facebook.com once");
+    bl_assert_same(1, count(bl_urls_on(BL_IG)), "$token rejected by both hosts asks graph.instagram.com once");
+}
+
+// Anything but a rejected token stops on the first host: no fallback, and never "rejected".
+foreach ([
+    'a transport error' => static fn(): WP_Error => new WP_Error('http_request_failed', 'timed out'),
+    'HTTP 500' => static fn(): array => ['code' => 500, 'body' => 'Internal Server Error'],
+    'throttling code 4' => static fn(): array => bl_graph_error('Application request limit reached', 4, 403),
+    'throttling code 17' => static fn(): array => bl_graph_error('User request limit reached', 17, 403),
+    'throttling code 341' => static fn(): array => bl_graph_error('Application limit reached', 341, 403),
+] as $label => $handler) {
+    foreach (['EAAtok' => [BL_FB, BL_IG], 'IGtok' => [BL_IG, BL_FB]] as $token => [$first, $other]) {
+        bl_reset();
+        bl_stub_http([$first => $handler]);
+        $e = bl_catch_throwable(static fn() => (new BioLinks_Sync())->connect($token));
+        bl_assert($e instanceof BioLinks_Instagram_Exception && !$e->is_auth_error(), "$token with $label on the first host throws that error");
+        bl_assert(!str_starts_with(BioLinks_Sync::describe($e), BL_AUTH_MESSAGE), "$token with $label is never described as rejected");
+        bl_assert_same([], bl_urls_on($other), "$token with $label makes no request to the other host");
+        bl_assert_same('', BioLinks_DB::get_config('ig_token'), "$token with $label stores nothing");
+    }
+}
+
+// The assigned account list decides the account.
+bl_reset();
+bl_stub_http(bl_fb_routes($uni_feed, [BL_FB . 'me/assigned_instagram_accounts?' => static fn(): array => bl_json(['data' => []])]));
+$e = bl_catch_throwable(static fn() => (new BioLinks_Sync())->connect('EAAtok'));
+bl_assert($e instanceof BioLinks_Instagram_Exception && $e->getCode() === 0, 'a token with no Instagram account throws');
+bl_assert(str_contains((string) $e?->getMessage(), 'does not give access to any Instagram account'), 'no account says so: ' . $e?->getMessage());
+bl_assert(str_contains((string) $e?->getMessage(), 'Instagram account ID'), 'no account points to the account ID field');
+bl_assert_same((string) $e?->getMessage(), BioLinks_Sync::describe($e), 'no account is shown as is');
+bl_assert_same([], bl_urls_on(BL_IG), 'a token with no account does not fall back to graph.instagram.com');
+bl_assert_same('', BioLinks_DB::get_config('ig_token'), 'a token with no account stores nothing');
+
+bl_reset();
+bl_stub_http(bl_fb_routes($uni_feed, [BL_FB . 'me/assigned_instagram_accounts?' => static fn(): array => bl_json(['data' => [
+    ['id' => BL_ACCOUNT, 'username' => 'wombatnet'],
+    ['id' => '17841400000000002', 'username' => 'wombatnet_events'],
+]])]));
+$e = bl_catch_throwable(static fn() => (new BioLinks_Sync())->connect('EAAtok'));
+$message = (string) $e?->getMessage();
+bl_assert($e instanceof BioLinks_Instagram_Exception && $e->getCode() === 0, 'a token with two Instagram accounts throws');
+bl_assert(str_contains($message, 'Instagram account ID'), "two accounts ask for the account ID: $message");
+bl_assert(
+    str_contains($message, '@wombatnet (' . BL_ACCOUNT . ')') && str_contains($message, '@wombatnet_events (17841400000000002)'),
+    "two accounts are listed with their IDs: $message"
+);
+bl_assert_same([], bl_urls_on(BL_IG), 'a token with two accounts does not fall back to graph.instagram.com');
+bl_assert_same('', BioLinks_DB::get_config('ig_token'), 'a token with two accounts stores nothing');
+
+bl_reset();
+bl_stub_http(bl_fb_routes([], [
+    BL_FB . '17841400000000002?' => static fn(): array => bl_json(['id' => '17841400000000002', 'username' => 'wombatnet_events']),
+    BL_FB . '17841400000000002/media?' => static fn(): array => bl_json(['data' => $uni_feed]),
+]));
+$profile = (new BioLinks_Sync())->connect('EAAtok', ' 17841400000000002 ');
+bl_assert_same(['id' => '17841400000000002', 'username' => 'wombatnet_events'], $profile, 'a given account ID is used');
+bl_assert_same(BL_FB . '17841400000000002?fields=id,username&access_token=EAAtok', $GLOBALS['bl_requests'][0]['url'] ?? null, 'a given account ID is checked on graph.facebook.com');
+bl_assert_same([], bl_urls_on(BL_FB . 'me/assigned_instagram_accounts'), 'a given account ID skips the account list');
+bl_assert_same('17841400000000002', BioLinks_DB::get_config('ig_account_id'), 'a given account ID is stored');
+bl_assert_same('wombatnet_events', BioLinks_DB::get_config('ig_username'), 'the username of the given account is stored');
+bl_assert_same(1, count(bl_urls_on(BL_FB . '17841400000000002/media?')), 'the sync reads the given account');
+bl_assert_same(2, count(BioLinks_DB::get_ig_media_list()), 'the given account syncs its posts');
+
+bl_reset();
+bl_stub_http(bl_routes($small_feed, [BL_FB . '17841400000000009?' => static fn(): array => bl_graph_error('Bad token', 190)]));
+(new BioLinks_Sync())->connect('EAAtok', '17841400000000009');
+bl_assert_same('instagram', BioLinks_DB::get_config('ig_token_kind'), 'a given account ID still falls back to Instagram login when graph.facebook.com rejects the token');
+bl_assert_same('', BioLinks_DB::get_config('ig_account_id'), 'the fallback stores no account ID');
+
+// Out-of-feed posts get their fresh image link on graph.facebook.com.
+bl_reset();
+bl_unified_config();
+BioLinks_DB::upsert_ig_media([
+    'ig_id' => 'old1', 'caption' => 'Old', 'media_type' => 'IMAGE', 'image_url' => BL_CDN . 'old1-expired.jpg',
+    'permalink' => 'https://www.instagram.com/p/old1/', 'posted_at' => '2025-01-01 00:00:00',
+]);
+$old1_link = BioLinks_DB::attach_link_to_ig_media((int) bl_row('old1')->id, 'https://wombatnet.co.nz/old', '');
+bl_stub_http(bl_fb_routes([bl_feed_item('new1', '2026-12-01T00:00:00+0000')], [
+    BL_FB . 'old1?' => static fn(): array => bl_json(bl_feed_item('old1', '2025-01-01T00:00:00+0000')),
+]));
+$result = (new BioLinks_Sync())->sync_now();
+bl_assert_same(['fetched' => 1, 'added' => 1, 'missing' => 0, 'imported' => 2], $result, 'a Unified sync imports the new post and the old linked one');
+bl_assert(
+    in_array(BL_FB . 'old1?fields=' . BioLinks_Instagram::MEDIA_FIELDS . '&access_token=EAAtok', array_column($GLOBALS['bl_requests'], 'url'), true),
+    'a Unified sync asks graph.facebook.com for a fresh image link'
+);
+bl_assert_same([], bl_urls_on(BL_IG), 'a Unified sync makes no request to graph.instagram.com');
+bl_assert_same([$old1_link], bl_public_link_ids(), 'the old linked post is public');
+
+// Unified tokens are never renewed.
+bl_reset();
+bl_unified_config('EAAtok', (string) (time() + 10 * DAY_IN_SECONDS));
+bl_stub_http([]);
+bl_assert_same(false, (new BioLinks_Sync())->maybe_refresh_token(), 'a Unified token expiring in 10 days is not renewed');
+bl_assert_same([], $GLOBALS['bl_requests'], 'a Unified token due for renewal makes no request');
+bl_stub_http(bl_fb_routes($uni_feed));
+BioLinks_Sync::cron_tick();
+bl_assert_same([], bl_urls_on(BL_IG), 'cron_tick on a Unified connection never asks graph.instagram.com');
+bl_assert_same('', BioLinks_DB::get_config('ig_last_error'), 'cron_tick on a Unified connection records no renewal failure');
+bl_assert_same('EAAtok', BioLinks_DB::get_config('ig_token'), 'cron_tick on a Unified connection keeps the token');
+bl_assert_same(2, count(BioLinks_DB::get_ig_media_list()), 'cron_tick on a Unified connection syncs');
+
+// Only a real date within 7 days counts as expiring soon.
+bl_reset();
+BioLinks_DB::set_config('ig_token', 'EAAtok');
+BioLinks_DB::set_config('ig_last_sync', (string) time());
+foreach (['' => false, 'never' => false, '0' => false, (string) (time() + 6 * DAY_IN_SECONDS) => true, (string) (time() + 8 * DAY_IN_SECONDS) => false, (string) (time() - DAY_IN_SECONDS) => true] as $stored => $soon) {
+    foreach (['instagram', 'unified'] as $kind) {
+        BioLinks_DB::set_config('ig_token_kind', $kind);
+        BioLinks_DB::set_config('ig_token_expires', (string) $stored);
+        bl_assert_same($soon, BioLinks_Sync::expires_soon(), "$kind expiry '$stored' expires soon: " . var_export($soon, true));
+        bl_assert_same($soon, BioLinks_Sync::token_needs_attention(), "$kind expiry '$stored' needs attention: " . var_export($soon, true));
+    }
+}
+bl_assert_same(0, (function (): ?int {
+    BioLinks_DB::set_config('ig_token_expires', '');
+    return BioLinks_Sync::token_expiry();
+})(), 'token_expiry is 0 for an unknown expiry');
+BioLinks_DB::set_config('ig_token_expires', '1900000000');
+bl_assert_same(1900000000, BioLinks_Sync::token_expiry(), 'token_expiry gives the stored timestamp');
+
+// A site connected before Unified login support has no kind row and keeps syncing and renewing as before.
+bl_reset();
+$GLOBALS['wpdb']->query($GLOBALS['wpdb']->prepare(
+    'DELETE FROM ' . BioLinks_DB::table_config() . ' WHERE option_name IN (%s, %s)',
+    'ig_token_kind',
+    'ig_account_id'
+));
+BioLinks_DB::set_config('ig_token', 'tok');
+BioLinks_DB::set_config('ig_token_saved_at', (string) (time() - 2 * DAY_IN_SECONDS));
+BioLinks_DB::set_config('ig_token_expires', (string) (time() + 10 * DAY_IN_SECONDS));
+bl_assert_same('instagram', BioLinks_Sync::token_kind(), 'a legacy connection without a kind row is instagram');
+bl_stub_http(bl_routes($small_feed, $refresh));
+BioLinks_Sync::cron_tick();
+$urls = array_column($GLOBALS['bl_requests'], 'url');
+bl_assert(str_starts_with($urls[0] ?? '', BL_IG . 'refresh_access_token?grant_type=ig_refresh_token&access_token=tok'), 'a legacy connection renews first');
+bl_assert(str_starts_with($urls[1] ?? '', BL_IG . 'me/media?fields='), 'a legacy connection reads /me/media on graph.instagram.com');
+bl_assert_same([], bl_urls_on('https://graph.facebook.com/'), 'a legacy connection never asks graph.facebook.com');
+bl_assert_same('new', BioLinks_DB::get_config('ig_token'), 'a legacy connection stores its renewed token');
+bl_assert_same(3, count(BioLinks_DB::get_ig_media_list()), 'a legacy connection syncs its posts');
+bl_assert_same('', BioLinks_DB::get_config('ig_last_error'), 'a legacy connection has no error');
+
+// Meta's error text never carries the token into ig_last_error.
+$secret = 'EAAsecret123';
+bl_reset();
+bl_unified_config($secret);
+bl_stub_http([BL_FB . BL_ACCOUNT . '/media?' => static fn(): array => bl_graph_error("Invalid OAuth access token $secret given", 1)]);
+bl_catch_throwable(static fn() => (new BioLinks_Sync())->run());
+$error = BioLinks_DB::get_config('ig_last_error');
+bl_assert($error !== '' && !str_contains($error, $secret), "a Unified sync error does not store the token: $error");
+bl_assert(str_contains($error, '[token]'), 'a Unified sync error shows where the token was');
+
+bl_reset();
+BioLinks_DB::set_config('ig_token', 'IGsecret123');
+bl_stub_http([BL_IG . 'me/media?' => static fn(): array => bl_graph_error('Invalid OAuth access token IGsecret123 given', 1)]);
+bl_catch_throwable(static fn() => (new BioLinks_Sync())->run());
+bl_assert(!str_contains(BioLinks_DB::get_config('ig_last_error'), 'IGsecret123'), 'an Instagram login sync error does not store the token');
+
+bl_reset();
+BioLinks_DB::set_config('ig_token', 'IGsecret123');
+BioLinks_DB::set_config('ig_token_saved_at', (string) (time() - 2 * DAY_IN_SECONDS));
+BioLinks_DB::set_config('ig_token_expires', (string) (time() + 10 * DAY_IN_SECONDS));
+bl_stub_http([BL_IG . 'refresh_access_token?' => static fn(): array => bl_graph_error('Cannot refresh IGsecret123 now', 1)]);
+(new BioLinks_Sync())->maybe_refresh_token();
+$error = BioLinks_DB::get_config('ig_last_error');
+bl_assert($error !== '' && !str_contains($error, 'IGsecret123'), "a renewal error does not store the token: $error");
+
+// A Unified permission error names the permission to add.
+foreach ([10, 200] as $code) {
+    bl_reset();
+    bl_unified_config();
+    bl_stub_http([BL_FB . BL_ACCOUNT . '/media?' => static fn(): array => bl_graph_error('Application does not have permission for this action', $code, 403)]);
+    bl_catch_throwable(static fn() => (new BioLinks_Sync())->run());
+    bl_assert(str_contains(BioLinks_DB::get_config('ig_last_error'), 'instagram_basic'), "a Unified sync refused with code $code names instagram_basic: " . BioLinks_DB::get_config('ig_last_error'));
+
+    bl_reset();
+    bl_stub_http([BL_FB . 'me/assigned_instagram_accounts?' => static fn(): array => bl_graph_error('Application does not have permission for this action', $code, 403)]);
+    $e = bl_catch_throwable(static fn() => (new BioLinks_Sync())->connect('EAAtok'));
+    bl_assert(str_contains(BioLinks_Sync::describe($e), 'instagram_basic'), "a Unified connect refused with code $code names instagram_basic: " . BioLinks_Sync::describe($e));
+    bl_assert_same([], bl_urls_on(BL_IG), "a Unified connect refused with code $code does not fall back to graph.instagram.com");
+}
+bl_reset();
+BioLinks_DB::set_config('ig_token', 'IGtok');
+bl_stub_http([BL_IG . 'me/media?' => static fn(): array => bl_graph_error('Application does not have permission for this action', 10, 403)]);
+bl_catch_throwable(static fn() => (new BioLinks_Sync())->run());
+bl_assert_same('Application does not have permission for this action', BioLinks_DB::get_config('ig_last_error'), 'an Instagram login permission error keeps Meta\'s wording');
+
+// Moving from an Instagram login token to a Unified one keeps every link and its clicks.
+$a_feed = [
+    bl_feed_item('A1', '2026-12-03T00:00:00+0000'),
+    bl_feed_item('A2', '2026-12-02T00:00:00+0000'),
+];
+$b_feed = [
+    ['id' => 'B1', 'permalink' => 'https://www.instagram.com/p/A1/'] + bl_feed_item('B1', '2026-12-03T00:00:00+0000'),
+    ['id' => 'B2', 'permalink' => 'https://www.instagram.com/p/A2/'] + bl_feed_item('B2', '2026-12-02T00:00:00+0000'),
+];
+$link_clicks = static function (int $link_id): int {
+    global $wpdb;
+    return (int) $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM ' . BioLinks_DB::table_logs() . ' WHERE link_id = %d', $link_id));
+};
+foreach (['run' => false, 'connect' => true] as $how => $through_connect) {
+    bl_reset();
+    bl_stub_http(bl_routes($a_feed));
+    (new BioLinks_Sync())->connect('IGtok');
+    $a1 = (int) bl_row('A1')->id;
+    $a2 = (int) bl_row('A2')->id;
+    $attachment = (int) bl_row('A1')->attachment_id;
+    $link1 = BioLinks_DB::attach_link_to_ig_media($a1, 'https://wombatnet.co.nz/plans', 'Plans');
+    $link2 = BioLinks_DB::attach_link_to_ig_media($a2, 'https://wombatnet.co.nz/coverage', 'Coverage');
+    BioLinks_DB::log_click($link1, 'test', 'direct');
+    BioLinks_DB::log_click($link1, 'test', 'instagram');
+    BioLinks_DB::log_click($link2, 'test', 'direct');
+    $attachments_before = bl_attachment_count();
+
+    bl_stub_http(bl_fb_routes($b_feed));
+    if ($through_connect) {
+        (new BioLinks_Sync())->connect('EAAtok');
+    } else {
+        bl_unified_config();
+        $result = (new BioLinks_Sync())->run();
+        bl_assert_same(['fetched' => 2, 'added' => 0, 'missing' => 0, 'imported' => 0], $result, 'switching kinds adds, flags and imports nothing');
+    }
+    bl_assert_same(2, count(BioLinks_DB::get_ig_media_list()), "switching kinds by $how keeps one row per post");
+    bl_assert_same($a1, (int) bl_row('B1')?->id, "switching kinds by $how re-keys A1 to B1");
+    bl_assert_same($a2, (int) bl_row('B2')?->id, "switching kinds by $how re-keys A2 to B2");
+    bl_assert_same([$link1, $link2], [(int) bl_row('B1')?->link_id, (int) bl_row('B2')?->link_id], "switching kinds by $how keeps both links");
+    bl_assert(BioLinks_DB::get_link($link1) !== null && BioLinks_DB::get_link($link2) !== null, "switching kinds by $how keeps the link rows");
+    bl_assert_same([2, 1], [$link_clicks($link1), $link_clicks($link2)], "switching kinds by $how keeps the clicks");
+    bl_assert_same(['1', '1'], [(string) bl_row('B1')?->on_instagram, (string) bl_row('B2')?->on_instagram], "switching kinds by $how flags nothing as missing");
+    bl_assert_same($attachment, (int) bl_row('B1')?->attachment_id, "switching kinds by $how keeps the imported image");
+    bl_assert_same($attachments_before, bl_attachment_count(), "switching kinds by $how imports no duplicate image");
+    bl_assert_same([$link1, $link2], bl_public_link_ids(), "switching kinds by $how keeps both posts on the page");
+}
+
+// Disconnect forgets the kind and the account.
+bl_reset();
+bl_stub_http(bl_fb_routes($uni_feed));
+$sync = new BioLinks_Sync();
+$sync->connect('EAAtok');
+$sync->disconnect();
+bl_assert_same(['ig_token' => '', 'ig_username' => '', 'ig_token_expires' => '', 'ig_token_kind' => '', 'ig_account_id' => ''], bl_connection(), 'disconnecting a Unified connection clears it');
+bl_assert_same(2, count(BioLinks_DB::get_ig_media_list()), 'disconnecting a Unified connection keeps the posts');
 
 bl_reset();
 bl_done();

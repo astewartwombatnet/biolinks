@@ -167,6 +167,8 @@ class BioLinks_DB
             'ig_token_saved_at' => '',
             'ig_last_sync' => '',
             'ig_last_error' => '',
+            'ig_token_kind' => '',
+            'ig_account_id' => '',
             'show_buttons' => '1',
             'show_post_grid' => '1',
         ];
@@ -443,6 +445,25 @@ class BioLinks_DB
         } else {
             $wpdb->insert($table, ['ig_id' => $ig_id] + $columns);
         }
+    }
+
+    public static function rekey_ig_media_by_permalink(string $new_ig_id, string $permalink): bool
+    {
+        global $wpdb;
+        if ($new_ig_id === '' || $permalink === '') {
+            return false;
+        }
+        $table = self::table_ig_media();
+
+        if ($wpdb->get_var($wpdb->prepare("SELECT id FROM $table WHERE ig_id = %s", $new_ig_id)) !== null) {
+            return false;
+        }
+        $ids = $wpdb->get_col($wpdb->prepare("SELECT id FROM $table WHERE permalink = %s LIMIT 2", $permalink));
+        if (count($ids) !== 1) {
+            return false;
+        }
+
+        return (int) $wpdb->update($table, ['ig_id' => $new_ig_id], ['id' => (int) $ids[0]]) === 1;
     }
 
     public static function get_ig_media_list(): array

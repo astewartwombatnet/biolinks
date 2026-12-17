@@ -44,7 +44,7 @@ bl_assert_same('4', BioLinks_DB::SCHEMA_VERSION, 'schema version is 4: v3 added 
 bl_assert_same($GLOBALS['wpdb']->prefix . 'biolinks_ig_media', BioLinks_DB::table_ig_media(), 'ig media table name');
 bl_assert_same('1', BioLinks_DB::get_config('show_post_grid'), 'post grid shown by default');
 bl_assert_same('1', BioLinks_DB::get_config('show_buttons'), 'buttons shown by default');
-foreach (['ig_token', 'ig_username', 'ig_token_expires', 'ig_token_saved_at', 'ig_last_sync', 'ig_last_error'] as $key) {
+foreach (['ig_token', 'ig_username', 'ig_token_expires', 'ig_token_saved_at', 'ig_last_sync', 'ig_last_error', 'ig_token_kind', 'ig_account_id'] as $key) {
     $exists = (int) $GLOBALS['wpdb']->get_var($GLOBALS['wpdb']->prepare(
         'SELECT COUNT(*) FROM ' . BioLinks_DB::table_config() . ' WHERE option_name = %s',
         $key
@@ -184,5 +184,30 @@ bl_assert_same('', $media->label, 'detach resets label');
 bl_assert_same(null, $media->link_url, 'detached post has no link_url');
 bl_assert_same([], BioLinks_DB::get_public_posts(), 'detached post is not public');
 bl_assert_same(null, BioLinks_DB::get_ig_media(999999), 'unknown media id gives null');
+
+// Switching token kinds may hand the same post back under another ID: the stored row keeps its link.
+bl_reset();
+BioLinks_DB::upsert_ig_media(bl_ig_item('A1', '2026-12-05 00:00:00'));
+BioLinks_DB::upsert_ig_media(bl_ig_item('A2', '2026-12-04 00:00:00'));
+BioLinks_DB::upsert_ig_media(bl_ig_item('nolink', '2026-12-03 00:00:00', ['permalink' => '']));
+BioLinks_DB::upsert_ig_media(bl_ig_item('dup1', '2026-12-02 00:00:00', ['permalink' => 'https://www.instagram.com/p/dup/']));
+BioLinks_DB::upsert_ig_media(bl_ig_item('dup2', '2026-12-01 00:00:00', ['permalink' => 'https://www.instagram.com/p/dup/']));
+$a1 = bl_ig_id_of('A1');
+$link_id = BioLinks_DB::attach_link_to_ig_media($a1, 'https://wombatnet.co.nz/plans', 'Plans');
+bl_assert_same(true, BioLinks_DB::rekey_ig_media_by_permalink('B1', 'https://www.instagram.com/p/A1/'), 'an unknown ID with a stored permalink re-keys that row');
+bl_assert_same($a1, bl_ig_id_of('B1'), 'the re-keyed row keeps its row ID');
+bl_assert_same(0, bl_ig_id_of('A1'), 'the old ID is gone');
+bl_assert_same($link_id, (int) BioLinks_DB::get_ig_media($a1)->link_id, 'the re-keyed row keeps its link');
+bl_assert_same(false, BioLinks_DB::rekey_ig_media_by_permalink('B1', 'https://www.instagram.com/p/A2/'), 'an ID already stored is never re-keyed onto another row');
+bl_assert(bl_ig_id_of('A2') > 0, 'the other row keeps its ID');
+bl_assert_same(false, BioLinks_DB::rekey_ig_media_by_permalink('A2', 'https://www.instagram.com/p/A2/'), 'a known ID with its own permalink changes nothing');
+bl_assert_same(false, BioLinks_DB::rekey_ig_media_by_permalink('B9', ''), 'an empty permalink re-keys nothing');
+bl_assert(bl_ig_id_of('nolink') > 0, 'a row with an empty permalink keeps its ID');
+bl_assert_same(false, BioLinks_DB::rekey_ig_media_by_permalink('', 'https://www.instagram.com/p/A2/'), 'an empty new ID re-keys nothing');
+bl_assert_same(false, BioLinks_DB::rekey_ig_media_by_permalink('B3', 'https://www.instagram.com/p/unknown/'), 'an unknown permalink re-keys nothing');
+bl_assert_same(false, BioLinks_DB::rekey_ig_media_by_permalink('B4', 'https://www.instagram.com/p/dup/'), 'a permalink on two rows re-keys neither');
+bl_assert(bl_ig_id_of('dup1') > 0 && bl_ig_id_of('dup2') > 0, 'both rows sharing a permalink keep their IDs');
+bl_assert_same(0, bl_ig_id_of('B3') + bl_ig_id_of('B4') + bl_ig_id_of('B9'), 'no row was created');
+bl_assert_same(5, count(BioLinks_DB::get_ig_media_list()), 'still one row per post');
 
 bl_done();

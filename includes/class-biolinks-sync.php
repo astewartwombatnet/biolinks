@@ -19,7 +19,17 @@ class BioLinks_Sync
 
     private const TOKEN_LIFETIME = 60 * DAY_IN_SECONDS;
     private const LOCK_TIMEOUT = 10 * MINUTE_IN_SECONDS;
-    private const CONFIG_KEYS = ['ig_token', 'ig_username', 'ig_token_expires', 'ig_token_saved_at', 'ig_last_sync', 'ig_last_error'];
+    private const CONFIG_KEYS = [
+        'ig_token',
+        'ig_username',
+        'ig_token_expires',
+        'ig_token_saved_at',
+        'ig_last_sync',
+        'ig_last_error',
+        'ig_token_kind',
+        'ig_account_id',
+    ];
+    private const EXPIRES_NEVER = 'never';
 
     private BioLinks_Instagram $api;
     private string $refresh_error = '';
@@ -29,26 +39,59 @@ class BioLinks_Sync
         $this->api = $api ?? new BioLinks_Instagram();
     }
 
-    public function connect(#[\SensitiveParameter] string $token): array
+    public function connect(#[\SensitiveParameter] string $token, string $account_id = ''): array
     {
         $token = trim($token);
-        $profile = $this->api->fetch_profile($token);
+        $account_id = trim($account_id);
+
+        // Meta does not document token prefixes, so the prefix only picks which API to ask first, never the verdict.
+        $order = str_starts_with($token, 'IG')
+            ? [BioLinks_Instagram::KIND_INSTAGRAM, BioLinks_Instagram::KIND_UNIFIED]
+            : [BioLinks_Instagram::KIND_UNIFIED, BioLinks_Instagram::KIND_INSTAGRAM];
+
+        try {
+            $kind = $order[0];
+            $profile = $this->probe($kind, $token, $account_id);
+        } catch (BioLinks_Instagram_Exception $first) {
+            if (!$first->is_auth_error()) {
+                throw $first;
+            }
+            try {
+                $kind = $order[1];
+                $profile = $this->probe($kind, $token, $account_id);
+            } catch (BioLinks_Instagram_Exception $second) {
+                // The other API also rejecting the token says nothing new; anything else it says is more specific.
+                throw $second->is_auth_error() ? $first : $second;
+            }
+        }
 
         $now = time();
-        try {
-            // Instagram only refreshes a token at least a day old. A pasted token may be weeks old, so refresh it now to
-            // learn a real expiry; when that fails the token is almost always brand new and has the full lifetime.
-            $refreshed = $this->api->refresh_token($token);
-            $token = $refreshed['token'];
-            $expires = $refreshed['expires_at'];
-        } catch (BioLinks_Instagram_Exception) {
-            $expires = $now + self::TOKEN_LIFETIME;
+        if ($kind === BioLinks_Instagram::KIND_UNIFIED) {
+            // A Unified login token cannot be renewed without the app secret, so its expiry is only read, best effort.
+            $expiry = $this->api->inspect_token_expiry($token);
+            $expires = match (true) {
+                $expiry === null => '',
+                $expiry === 0 => self::EXPIRES_NEVER,
+                default => (string) $expiry,
+            };
+        } else {
+            try {
+                // Instagram only refreshes a token at least a day old. A pasted token may be weeks old, so refresh it now
+                // to learn a real expiry; when that fails the token is almost always brand new and has the full lifetime.
+                $refreshed = $this->api->refresh_token($token);
+                $token = $refreshed['token'];
+                $expires = (string) $refreshed['expires_at'];
+            } catch (BioLinks_Instagram_Exception) {
+                $expires = (string) ($now + self::TOKEN_LIFETIME);
+            }
         }
 
         BioLinks_DB::set_config('ig_token', $token);
+        BioLinks_DB::set_config('ig_token_kind', $kind);
+        BioLinks_DB::set_config('ig_account_id', $kind === BioLinks_Instagram::KIND_UNIFIED ? $profile['id'] : '');
         BioLinks_DB::set_config('ig_username', $profile['username']);
         BioLinks_DB::set_config('ig_token_saved_at', (string) $now);
-        BioLinks_DB::set_config('ig_token_expires', (string) $expires);
+        BioLinks_DB::set_config('ig_token_expires', $expires);
         BioLinks_DB::set_config('ig_last_error', '');
         $this->refresh_error = '';
         self::schedule();
@@ -60,6 +103,45 @@ class BioLinks_Sync
         }
 
         return $profile;
+    }
+
+    private function probe(string $kind, #[\SensitiveParameter] string $token, string $account_id): array
+    {
+        if ($kind === BioLinks_Instagram::KIND_INSTAGRAM) {
+            return $this->api->fetch_profile($token);
+        }
+
+        try {
+            if ($account_id !== '') {
+                return $this->api->fetch_unified_account($token, $account_id);
+            }
+            $accounts = $this->api->fetch_unified_accounts($token);
+        } catch (BioLinks_Instagram_Exception $e) {
+            if ($e->is_permission_error()) {
+                throw new BioLinks_Instagram_Exception(self::permission_message(), $e->getCode()); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
+            }
+            throw $e;
+        }
+
+        if (count($accounts) === 1) {
+            return $accounts[0];
+        }
+
+        if ($accounts === []) {
+            $message = __('This access token does not give access to any Instagram account. In the Meta App Dashboard, check that the Instagram account was added under Generate access tokens and accepted the Instagram Tester invite, then generate a new token. If the account is set up and this still happens, enter its Instagram account ID with the token.', 'biolinks');
+            throw new BioLinks_Instagram_Exception($message); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
+        }
+
+        $list = implode(', ', array_map(
+            static fn(array $account): string => '@' . $account['username'] . ' (' . $account['id'] . ')',
+            $accounts
+        ));
+        $message = sprintf(
+            /* translators: %s: list of Instagram accounts, each as @username followed by its ID in brackets */
+            __('This access token gives access to several Instagram accounts: %s. Enter the ID of the one to show as the Instagram account ID, then connect again.', 'biolinks'),
+            $list
+        );
+        throw new BioLinks_Instagram_Exception($message); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- escaped where it is shown.
     }
 
     public function disconnect(): void
@@ -85,7 +167,7 @@ class BioLinks_Sync
         }
 
         try {
-            $result = $this->sync($token);
+            $result = $this->sync($token, self::token_kind(), BioLinks_DB::get_config('ig_account_id'));
         } catch (Throwable $e) {
             BioLinks_DB::set_config('ig_last_error', self::describe($e));
             throw $e;
@@ -99,16 +181,20 @@ class BioLinks_Sync
         return $result;
     }
 
-    private function sync(#[\SensitiveParameter] string $token): array
+    private function sync(#[\SensitiveParameter] string $token, string $kind, string $account_id): array
     {
-        $items = $this->api->fetch_media($token, self::MEDIA_LIMIT);
+        $items = $this->api->fetch_media($token, self::MEDIA_LIMIT, $kind, $account_id);
 
         $known = array_flip(array_column(BioLinks_DB::get_ig_media_list(), 'ig_id'));
         $in_feed = [];
         $added = 0;
         foreach ($items as $item) {
             if (!isset($known[$item['ig_id']])) {
-                $added++;
+                // Meta does not say whether a post keeps its ID across its two APIs; a stored post with the same
+                // permalink takes the new ID, so a site that changes token kind keeps its links and clicks.
+                if (!BioLinks_DB::rekey_ig_media_by_permalink($item['ig_id'], $item['permalink'])) {
+                    $added++;
+                }
                 $known[$item['ig_id']] = true;
             }
             $in_feed[$item['ig_id']] = true;
@@ -127,11 +213,11 @@ class BioLinks_Sync
             'fetched' => count($items),
             'added' => $added,
             'missing' => $missing,
-            'imported' => $this->import_pending($token, $in_feed),
+            'imported' => $this->import_pending($token, $kind, $in_feed),
         ];
     }
 
-    private function import_pending(#[\SensitiveParameter] string $token, array $in_feed): int
+    private function import_pending(#[\SensitiveParameter] string $token, string $kind, array $in_feed): int
     {
         if (!self::acquire_import_lock()) {
             return 0;
@@ -142,7 +228,7 @@ class BioLinks_Sync
             foreach (BioLinks_DB::get_ig_media_needing_images(self::IMPORT_BATCH) as $media) {
                 // Instagram's image links expire, so a post outside the latest feed needs a fresh one first.
                 if (!isset($in_feed[$media->ig_id])) {
-                    $media = $this->refresh_image_url($token, $media);
+                    $media = $this->refresh_image_url($token, $kind, $media);
                 }
                 if ($media !== null && $this->import_image($media) > 0) {
                     $imported++;
@@ -155,10 +241,10 @@ class BioLinks_Sync
         return $imported;
     }
 
-    private function refresh_image_url(#[\SensitiveParameter] string $token, object $media): ?object
+    private function refresh_image_url(#[\SensitiveParameter] string $token, string $kind, object $media): ?object
     {
         try {
-            $item = $this->api->fetch_media_item($token, (string) $media->ig_id);
+            $item = $this->api->fetch_media_item($token, (string) $media->ig_id, $kind);
         } catch (BioLinks_Instagram_Exception) {
             BioLinks_DB::mark_ig_media_image_failed((int) $media->id);
             return null;
@@ -239,12 +325,15 @@ class BioLinks_Sync
     public function maybe_refresh_token(): bool
     {
         $token = BioLinks_DB::get_config('ig_token');
-        if ($token === '') {
+        if ($token === '' || self::token_kind() === BioLinks_Instagram::KIND_UNIFIED) {
             return false;
         }
 
         $now = time();
-        $expires = (int) BioLinks_DB::get_config('ig_token_expires');
+        $expires = self::token_expiry();
+        if ($expires === null) {
+            return false;
+        }
         $saved_at = (int) BioLinks_DB::get_config('ig_token_saved_at');
         if ($expires - $now >= self::REFRESH_WINDOW || $now - $saved_at < self::REFRESH_MIN_AGE) {
             return false;
@@ -285,9 +374,24 @@ class BioLinks_Sync
             || self::sync_is_stale();
     }
 
+    public static function token_kind(): string
+    {
+        // A site connected before Unified login support has no kind stored; it was connected with Instagram login.
+        return BioLinks_DB::get_config('ig_token_kind') === BioLinks_Instagram::KIND_UNIFIED
+            ? BioLinks_Instagram::KIND_UNIFIED
+            : BioLinks_Instagram::KIND_INSTAGRAM;
+    }
+
+    public static function token_expiry(): ?int
+    {
+        $stored = BioLinks_DB::get_config('ig_token_expires');
+        return $stored === self::EXPIRES_NEVER ? null : (int) $stored;
+    }
+
     public static function expires_soon(): bool
     {
-        return (int) BioLinks_DB::get_config('ig_token_expires') - time() < self::WARN_WINDOW;
+        $expires = self::token_expiry();
+        return $expires !== null && $expires > 0 && $expires - time() < self::WARN_WINDOW;
     }
 
     public static function sync_is_stale(): bool
@@ -326,6 +430,15 @@ class BioLinks_Sync
         if ($e->is_auth_error()) {
             return __('Instagram rejected the access token. Generate a new token in the Meta App Dashboard and paste it under "Replace access token" in the Instagram tab.', 'biolinks');
         }
+        // Instagram login names its permissions differently, so its errors keep Meta's own wording.
+        if ($e->is_permission_error() && self::token_kind() === BioLinks_Instagram::KIND_UNIFIED) {
+            return self::permission_message();
+        }
         return $e->getMessage();
+    }
+
+    private static function permission_message(): string
+    {
+        return __('Meta refused access to the Instagram posts. Check that the token\'s configuration includes the instagram_basic permission, then generate a new token.', 'biolinks');
     }
 }

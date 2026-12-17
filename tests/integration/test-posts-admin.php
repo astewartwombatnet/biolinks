@@ -38,6 +38,8 @@ function bl_routes(array $extra = []): array
         ]], 400),
         BL_IG . 'me/media?' => static fn(): array => bl_json(['data' => $feed]),
         BL_CDN => bl_jpeg_response(),
+        // A token without the IG prefix is tried on graph.facebook.com first, which rejects an Instagram login token.
+        'https://graph.facebook.com/' => static fn(): array => bl_auth_error(),
     ];
 }
 

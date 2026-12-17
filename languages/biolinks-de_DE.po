@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "POT-Creation-Date: 2026-04-20 00:00+0000\n"
-"PO-Revision-Date: 2026-12-17T03:15:51+00:00\n"
+"PO-Revision-Date: 2026-12-17T03:28:07+00:00\n"
 "Language: de_DE\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
@@ -571,13 +571,13 @@ msgstr "%s Klick"
 msgid "%s clicks"
 msgstr "%s Klicks"
 
-#: includes/class-biolinks-db.php:597
+#: includes/class-biolinks-db.php:618
 #: templates/page.php:157
 msgid "Instagram post"
 msgstr ""
 
 #. translators: 1: date the Instagram post was published, 2: its label or caption
-#: includes/class-biolinks-db.php:738
+#: includes/class-biolinks-db.php:759
 #, php-format
 msgid "Instagram post of %1$s: %2$s"
 msgstr ""
@@ -836,22 +836,36 @@ msgstr ""
 msgid "Not on Instagram any more"
 msgstr ""
 
-#: includes/class-biolinks-sync.php:83
+#: includes/class-biolinks-sync.php:131
+msgid "This access token does not give access to any Instagram account. In the Meta App Dashboard, check that the Instagram account was added under Generate access tokens and accepted the Instagram Tester invite, then generate a new token. If the account is set up and this still happens, enter its Instagram account ID with the token."
+msgstr ""
+
+#. translators: %s: list of Instagram accounts, each as @username followed by its ID in brackets
+#: includes/class-biolinks-sync.php:141
+#, php-format
+msgid "This access token gives access to several Instagram accounts: %s. Enter the ID of the one to show as the Instagram account ID, then connect again."
+msgstr ""
+
+#: includes/class-biolinks-sync.php:165
 msgid "Instagram is not connected. Paste an access token in the Instagram tab."
 msgstr ""
 
 #. translators: %s: reason the renewal failed
-#: includes/class-biolinks-sync.php:258
+#: includes/class-biolinks-sync.php:347
 #, php-format
 msgid "The Instagram access token could not be renewed automatically: %s"
 msgstr ""
 
-#: includes/class-biolinks-sync.php:324
+#: includes/class-biolinks-sync.php:428
 msgid "Something went wrong on this site while talking to Instagram. Try Sync now again in a few minutes."
 msgstr ""
 
-#: includes/class-biolinks-sync.php:327
+#: includes/class-biolinks-sync.php:431
 msgid "Instagram rejected the access token. Generate a new token in the Meta App Dashboard and paste it under \"Replace access token\" in the Instagram tab."
+msgstr ""
+
+#: includes/class-biolinks-sync.php:442
+msgid "Meta refused access to the Instagram posts. Check that the token's configuration includes the instagram_basic permission, then generate a new token."
 msgstr ""
 
 #: includes/icons.php:69
