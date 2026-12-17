@@ -1,6 +1,6 @@
 # Unified login support: design
 
-Date: 2026-12-16. Status: awaiting approval by Alex Stewart.
+Date: 2026-12-16. Status: approved by Alex Stewart on 2026-12-17.
 Builds on `2026-12-16-instagram-post-grid-design.md`.
 
 ## Why
