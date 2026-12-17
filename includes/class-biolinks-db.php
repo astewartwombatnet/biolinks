@@ -7,7 +7,8 @@ if (!defined('ABSPATH')) {
 
 class BioLinks_DB
 {
-    public const SCHEMA_VERSION = '2';
+    public const SCHEMA_VERSION = '4';
+    public const NO_IMAGE_RECHECK = DAY_IN_SECONDS;
 
     public const SOURCES = [
         'instagram',
@@ -50,6 +51,12 @@ class BioLinks_DB
         return $wpdb->prefix . 'biolinks_views';
     }
 
+    public static function table_ig_media(): string
+    {
+        global $wpdb;
+        return $wpdb->prefix . 'biolinks_ig_media';
+    }
+
     public static function maybe_upgrade(): void
     {
         if (get_option('biolinks_schema_version') === self::SCHEMA_VERSION) {
@@ -72,6 +79,7 @@ class BioLinks_DB
         $links = self::table_links();
         $logs = self::table_logs();
         $views = self::table_views();
+        $ig = self::table_ig_media();
         $previous_schema = (string) get_option('biolinks_schema_version', '');
 
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -114,6 +122,25 @@ class BioLinks_DB
             KEY idx_date (viewed_at)
         ) $charset;");
 
+        dbDelta("CREATE TABLE $ig (
+            id int(11) NOT NULL AUTO_INCREMENT,
+            ig_id varchar(64) NOT NULL,
+            permalink varchar(500) NOT NULL DEFAULT '',
+            caption text,
+            media_type varchar(20) NOT NULL DEFAULT '',
+            image_url text,
+            posted_at datetime NOT NULL,
+            attachment_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            link_id int(11) NOT NULL DEFAULT 0,
+            label varchar(80) NOT NULL DEFAULT '',
+            on_instagram tinyint(1) NOT NULL DEFAULT 1,
+            synced_at datetime DEFAULT NULL,
+            image_failed_at datetime DEFAULT NULL,
+            PRIMARY KEY  (id),
+            UNIQUE KEY ig_id (ig_id),
+            KEY posted_at (posted_at)
+        ) $charset;");
+
         $defaults = [
             'photo_url' => '',
             'title' => get_bloginfo('name'),
@@ -124,7 +151,6 @@ class BioLinks_DB
             'accent_color' => '#0a7286',
             'socials' => '{}',
             'show_credit' => '0',
-            'activated_at' => (string) time(),
             'utm_enabled' => '0',
             'utm_source' => 'biolinks',
             'utm_medium' => 'link_in_bio',
@@ -135,6 +161,16 @@ class BioLinks_DB
             'newsletter_title' => '',
             'newsletter_placeholder' => '',
             'newsletter_button' => '',
+            'ig_token' => '',
+            'ig_username' => '',
+            'ig_token_expires' => '',
+            'ig_token_saved_at' => '',
+            'ig_last_sync' => '',
+            'ig_last_error' => '',
+            'ig_token_kind' => '',
+            'ig_account_id' => '',
+            'show_buttons' => '1',
+            'show_post_grid' => '1',
         ];
 
         foreach ($defaults as $key => $value) {
@@ -315,7 +351,7 @@ class BioLinks_DB
     {
         global $wpdb;
         $table = self::table_links();
-        return $wpdb->get_results("SELECT * FROM $table ORDER BY position ASC");
+        return $wpdb->get_results("SELECT * FROM $table WHERE link_type <> 'post' ORDER BY position ASC");
     }
 
     public static function get_link(int $id): ?object
@@ -330,7 +366,7 @@ class BioLinks_DB
         global $wpdb;
         $table = self::table_links();
         return $wpdb->get_results($wpdb->prepare(
-            "SELECT * FROM $table WHERE ends_at IS NULL OR ends_at > %s ORDER BY position ASC",
+            "SELECT * FROM $table WHERE link_type <> 'post' AND (ends_at IS NULL OR ends_at > %s) ORDER BY position ASC",
             current_time('mysql')
         ));
     }
@@ -342,10 +378,10 @@ class BioLinks_DB
         return (int) $wpdb->insert_id;
     }
 
-    public static function update_link(int $id, array $data): void
+    public static function update_link(int $id, array $data): bool
     {
         global $wpdb;
-        $wpdb->update(self::table_links(), self::link_columns($data), ['id' => $id]);
+        return $wpdb->update(self::table_links(), self::link_columns($data), ['id' => $id]) !== false;
     }
 
     private static function link_columns(array $data): array
@@ -355,7 +391,7 @@ class BioLinks_DB
             'link_url' => (string) ($data['link_url'] ?? ''),
             'position' => (int) ($data['position'] ?? 0),
             'icon' => $data['icon'] ?? null,
-            'link_type' => ($data['link_type'] ?? 'link') === 'header' ? 'header' : 'link',
+            'link_type' => in_array($data['link_type'] ?? 'link', ['header', 'post'], true) ? $data['link_type'] : 'link',
             'featured' => !empty($data['featured']) ? 1 : 0,
             'starts_at' => $data['starts_at'] ?? null,
             'ends_at' => $data['ends_at'] ?? null,
@@ -384,6 +420,253 @@ class BioLinks_DB
         $table = self::table_links();
         $max = $wpdb->get_var("SELECT MAX(position) FROM $table");
         return $max !== null ? (int) $max + 1 : 0;
+    }
+
+    // --- Instagram media ---
+
+    public static function upsert_ig_media(array $item): void
+    {
+        global $wpdb;
+        $table = self::table_ig_media();
+        $ig_id = (string) $item['ig_id'];
+        $columns = [
+            'permalink' => (string) ($item['permalink'] ?? ''),
+            'caption' => (string) ($item['caption'] ?? ''),
+            'media_type' => (string) ($item['media_type'] ?? ''),
+            'image_url' => (string) ($item['image_url'] ?? ''),
+            'posted_at' => (string) $item['posted_at'],
+            'on_instagram' => 1,
+            'synced_at' => current_time('mysql', true),
+        ];
+
+        $id = (int) $wpdb->get_var($wpdb->prepare("SELECT id FROM $table WHERE ig_id = %s", $ig_id));
+        if ($id > 0) {
+            $wpdb->update($table, $columns, ['id' => $id]);
+        } else {
+            $wpdb->insert($table, ['ig_id' => $ig_id] + $columns);
+        }
+    }
+
+    public static function rekey_ig_media_by_permalink(string $new_ig_id, string $permalink): bool
+    {
+        global $wpdb;
+        if ($new_ig_id === '' || $permalink === '') {
+            return false;
+        }
+        $table = self::table_ig_media();
+
+        if ($wpdb->get_var($wpdb->prepare("SELECT id FROM $table WHERE ig_id = %s", $new_ig_id)) !== null) {
+            return false;
+        }
+        // Shortcodes are case sensitive but the column's collation is not, so SQL narrows the rows and PHP decides.
+        $rows = $wpdb->get_results($wpdb->prepare("SELECT id, permalink FROM $table WHERE permalink = %s", $permalink));
+        $ids = array_column(array_filter($rows, static fn(object $row): bool => $row->permalink === $permalink), 'id');
+        $shortcode = self::permalink_shortcode($permalink);
+        if ($ids === [] && $shortcode !== '') {
+            // The two APIs may give one post's permalink in different forms (/p/ or /reel/, a query string, a missing
+            // slash); the shortcode is what names the post.
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT id, permalink FROM $table WHERE permalink LIKE %s",
+                '%/' . $wpdb->esc_like($shortcode) . '%'
+            ));
+            foreach ($rows as $row) {
+                if (self::permalink_shortcode((string) $row->permalink) === $shortcode) {
+                    $ids[] = $row->id;
+                }
+            }
+        }
+        if (count($ids) !== 1) {
+            return false;
+        }
+
+        return (int) $wpdb->update($table, ['ig_id' => $new_ig_id], ['id' => (int) $ids[0]]) === 1;
+    }
+
+    private static function permalink_shortcode(string $permalink): string
+    {
+        $pattern = '#^https://(?:www\.)?instagram\.com/(?:[A-Za-z0-9_.]+/)?(?:p|reels?|tv)/([A-Za-z0-9_-]+)(?:[/?\#]|$)#i';
+        return preg_match($pattern, $permalink, $match) === 1 ? $match[1] : '';
+    }
+
+    public static function get_ig_media_list(): array
+    {
+        global $wpdb;
+        $table = self::table_ig_media();
+        $links = self::table_links();
+        return $wpdb->get_results(
+            "SELECT m.*, l.link_url, l.click_count FROM $table m LEFT JOIN $links l ON l.id = m.link_id
+             ORDER BY m.posted_at DESC, m.id DESC"
+        );
+    }
+
+    public static function get_ig_media(int $id): ?object
+    {
+        global $wpdb;
+        $table = self::table_ig_media();
+        $links = self::table_links();
+        return $wpdb->get_row($wpdb->prepare(
+            "SELECT m.*, l.link_url, l.click_count FROM $table m LEFT JOIN $links l ON l.id = m.link_id WHERE m.id = %d",
+            $id
+        ));
+    }
+
+    public static function get_ig_media_needing_images(int $limit): array
+    {
+        global $wpdb;
+        $table = self::table_ig_media();
+        // A linked post Instagram sent without an image is checked again once a day, in case its cover was changed.
+        return $wpdb->get_results($wpdb->prepare(
+            "SELECT m.* FROM $table m
+             LEFT JOIN {$wpdb->posts} p ON p.ID = m.attachment_id AND p.post_type = 'attachment'
+             WHERE (m.attachment_id = 0 OR p.ID IS NULL)
+               AND (m.image_url <> '' OR (m.link_id > 0 AND (m.image_failed_at IS NULL OR m.image_failed_at < %s)))
+             ORDER BY m.image_failed_at IS NOT NULL, m.image_failed_at ASC, (m.link_id > 0) DESC, m.posted_at DESC, m.id DESC
+             LIMIT %d",
+            gmdate('Y-m-d H:i:s', time() - self::NO_IMAGE_RECHECK),
+            $limit
+        ));
+    }
+
+    public static function set_ig_media_attachment(int $id, int $attachment_id): void
+    {
+        global $wpdb;
+        $wpdb->update(self::table_ig_media(), ['attachment_id' => $attachment_id, 'image_failed_at' => null], ['id' => $id]);
+    }
+
+    public static function set_ig_media_image_url(int $id, string $image_url): void
+    {
+        global $wpdb;
+        $wpdb->update(self::table_ig_media(), ['image_url' => $image_url], ['id' => $id]);
+    }
+
+    public static function mark_ig_media_image_failed(int $id): void
+    {
+        global $wpdb;
+        $wpdb->update(self::table_ig_media(), ['image_failed_at' => current_time('mysql', true)], ['id' => $id]);
+    }
+
+    public static function count_hidden_linked_posts(): int
+    {
+        global $wpdb;
+        $table = self::table_ig_media();
+        $links = self::table_links();
+        return (int) $wpdb->get_var(
+            "SELECT COUNT(*) FROM $table m
+             INNER JOIN $links l ON l.id = m.link_id AND l.link_type = 'post'
+             LEFT JOIN {$wpdb->posts} p ON p.ID = m.attachment_id AND p.post_type = 'attachment'
+             WHERE p.ID IS NULL"
+        );
+    }
+
+    public static function count_linked_posts_without_image(): int
+    {
+        global $wpdb;
+        $table = self::table_ig_media();
+        $links = self::table_links();
+        return (int) $wpdb->get_var(
+            "SELECT COUNT(*) FROM $table m
+             INNER JOIN $links l ON l.id = m.link_id AND l.link_type = 'post'
+             LEFT JOIN {$wpdb->posts} p ON p.ID = m.attachment_id AND p.post_type = 'attachment'
+             WHERE p.ID IS NULL AND COALESCE(m.image_url, '') = ''"
+        );
+    }
+
+    public static function mark_ig_media_presence(array $seen_ig_ids, string $oldest_seen_posted_at): int
+    {
+        global $wpdb;
+        if ($seen_ig_ids === []) {
+            return 0;
+        }
+        $table = self::table_ig_media();
+        $seen_ig_ids = array_values(array_map('strval', $seen_ig_ids));
+        $placeholders = implode(', ', array_fill(0, count($seen_ig_ids), '%s'));
+
+        $gone = (int) $wpdb->query($wpdb->prepare(
+            "UPDATE $table SET on_instagram = 0 WHERE on_instagram = 1 AND posted_at >= %s AND ig_id NOT IN ($placeholders)",
+            $oldest_seen_posted_at,
+            ...$seen_ig_ids
+        ));
+        $wpdb->query($wpdb->prepare(
+            "UPDATE $table SET on_instagram = 1 WHERE ig_id IN ($placeholders)",
+            ...$seen_ig_ids
+        ));
+
+        return $gone;
+    }
+
+    public static function attach_link_to_ig_media(int $media_id, string $url, string $label): int
+    {
+        global $wpdb;
+        $media = self::get_ig_media($media_id);
+        if ($media === null) {
+            return 0;
+        }
+
+        $label = mb_substr($label, 0, 80);
+        $data = [
+            'link_name' => $label !== '' ? $label : self::caption_excerpt((string) $media->caption),
+            'link_url' => $url,
+            'link_type' => 'post',
+        ];
+
+        $existing = (int) $media->link_id > 0 ? self::get_link((int) $media->link_id) : null;
+        if ($existing !== null) {
+            $link_id = (int) $existing->id;
+            $updated = self::update_link($link_id, $data + [
+                'position' => (int) $existing->position,
+                'starts_at' => $existing->starts_at,
+                'ends_at' => $existing->ends_at,
+            ]);
+            if (!$updated) {
+                return 0;
+            }
+        } else {
+            $link_id = self::insert_link($data);
+            if ($link_id === 0) {
+                return 0;
+            }
+        }
+
+        $wpdb->update(self::table_ig_media(), ['link_id' => $link_id, 'label' => $label], ['id' => $media_id]);
+
+        return $link_id;
+    }
+
+    private static function caption_excerpt(string $caption): string
+    {
+        $lines = preg_split('/\R/u', trim($caption)) ?: [''];
+        $first_line = trim($lines[0]);
+        $excerpt = $first_line !== '' ? wp_html_excerpt($first_line, 60, '...') : '';
+        return $excerpt !== '' ? $excerpt : __('Instagram post', 'biolinks');
+    }
+
+    public static function detach_link_from_ig_media(int $media_id): void
+    {
+        global $wpdb;
+        $media = self::get_ig_media($media_id);
+        if ($media === null) {
+            return;
+        }
+        if ((int) $media->link_id > 0) {
+            self::delete_link((int) $media->link_id);
+        }
+        $wpdb->update(self::table_ig_media(), ['link_id' => 0, 'label' => ''], ['id' => $media_id]);
+    }
+
+    public static function get_public_posts(): array
+    {
+        global $wpdb;
+        $table = self::table_ig_media();
+        $links = self::table_links();
+        return $wpdb->get_results($wpdb->prepare(
+            "SELECT l.id AS link_id, l.link_url, l.link_name, l.starts_at, l.ends_at, m.label, m.caption, m.attachment_id
+             FROM $table m
+             INNER JOIN $links l ON l.id = m.link_id AND l.link_type = 'post'
+             INNER JOIN {$wpdb->posts} p ON p.ID = m.attachment_id AND p.post_type = 'attachment'
+             WHERE m.attachment_id > 0 AND (l.ends_at IS NULL OR l.ends_at > %s)
+             ORDER BY m.posted_at DESC, m.id DESC",
+            current_time('mysql')
+        ));
     }
 
     // --- Click tracking ---
@@ -421,7 +704,7 @@ class BioLinks_DB
         global $wpdb;
         $table = self::table_links();
         return (int) $wpdb->get_var($wpdb->prepare(
-            "SELECT COUNT(*) FROM $table WHERE id = %d AND link_type = 'link'",
+            "SELECT COUNT(*) FROM $table WHERE id = %d AND link_type IN ('link', 'post')",
             $link_id
         )) > 0;
     }
@@ -479,15 +762,30 @@ class BioLinks_DB
         global $wpdb;
         $links = self::table_links();
         $logs = self::table_logs();
-        return $wpdb->get_results($wpdb->prepare(
-            "SELECT t.id, t.link_name, COUNT(l.id) as clicks
+        $table = self::table_ig_media();
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT t.id, t.link_name, t.link_type, MAX(m.posted_at) AS posted_at, COUNT(l.id) as clicks
              FROM $links t
              LEFT JOIN $logs l ON l.link_id = t.id AND l.clicked_at >= %s
-             WHERE t.link_type = 'link'
-             GROUP BY t.id, t.link_name
+             LEFT JOIN $table m ON m.link_id = t.id
+             WHERE t.link_type IN ('link', 'post')
+             GROUP BY t.id, t.link_name, t.link_type
              ORDER BY clicks DESC",
             self::since($days)
         ));
+
+        foreach ($rows as $row) {
+            if ($row->link_type === 'post') {
+                $row->link_name = sprintf(
+                    /* translators: 1: date the Instagram post was published, 2: its label or caption */
+                    __('Instagram post of %1$s: %2$s', 'biolinks'),
+                    $row->posted_at ? wp_date(get_option('date_format'), (int) strtotime($row->posted_at . ' UTC')) : '?',
+                    $row->link_name
+                );
+            }
+        }
+
+        return $rows;
     }
 
     public static function get_sources(int $days = 30): array

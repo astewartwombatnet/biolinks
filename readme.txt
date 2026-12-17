@@ -4,17 +4,19 @@ Tags: link in bio, linktree, social links, bio page, click tracking
 Requires at least: 5.9
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.2.0
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Self-hosted link in bio page for WordPress. 5 templates, click and view analytics, scheduled links. No third-party, no subscription.
+Self-hosted link in bio page for WordPress with an Instagram post grid. 5 templates, click and view analytics, scheduled links. No subscription.
 
 == Description ==
 
 BioLinks lets you create a beautiful, self-hosted link in bio page on your own WordPress site.
 
-No third-party accounts. No subscriptions. No limits. Just a free, open-source plugin that gets the job done.
+No subscriptions. No limits. Just a free, open-source plugin that gets the job done.
+
+This is the WombatNET fork. It adds an Instagram post grid: staff link Instagram posts in the admin, and the page shows the linked posts as tappable tiles. The grid needs an Instagram Business or Creator account and a Meta developer app; the rest of the plugin needs no third-party account.
 
 **Features:**
 
@@ -31,7 +33,8 @@ No third-party accounts. No subscriptions. No limits. Just a free, open-source p
 * **Newsletter form**: Optional email field that posts straight to your email provider (Mailchimp, Brevo, MailerLite, Kit...)
 * **Rich link previews**: Open Graph and Twitter Card tags, so your page shows a title, a description and your photo when shared
 * **Standalone page**: No theme header/footer, works with any WordPress theme
-* **Zero external dependencies**: Everything hosted on your server. No CDN, no cookies, no third-party tracking. GDPR friendly by design
+* **Instagram post grid**: Link Instagram posts to their own destination and show them as a grid under your buttons
+* **No third-party requests from your page**: Everything the page loads is hosted on your server, Instagram images included. No CDN, no cookies, no third-party tracking. GDPR friendly by design. The only outside connection is the server-side Instagram sync to Meta's Graph API (graph.facebook.com for a token from a new Meta app's Unified login, graph.instagram.com for an older app's Instagram login) and Instagram's image servers
 * **Drag & drop link ordering**: Reorder your links with a simple drag and drop
 * **Media Library integration**: Upload your profile photo directly from the WordPress media library
 
@@ -95,6 +98,18 @@ In the Appearance tab, enable the newsletter form and paste the form action URL 
 7. WordPress dashboard widget: At-a-glance click stats with KPIs, 30-day sparkline, and top 3 most clicked links.
 
 == Changelog ==
+
+= 1.4.0 =
+* Added: connect with a token from a new Meta app's Unified login. Older Instagram login tokens keep working.
+* Added: the Instagram tab explains both Meta routes, Unified login first, and shows whether a Unified login token expires.
+* Fix: a token that never expires no longer counts as expiring soon.
+* Fix: Meta's error messages are stored and shown with the access token removed.
+* Fix: when Meta refuses access, the message keeps Meta's own reason and gives advice for the likely cause (account type, missing instagram_basic permission, a token that is not a system user token, or a wrong Instagram account ID).
+* Fix: the Instagram client never follows a redirect, so it only ever talks to graph.instagram.com and graph.facebook.com.
+
+= 1.3.0 =
+* New: Instagram post grid: link Instagram posts from WordPress and show them as a grid on the page.
+* Removed: the upstream support banner that asked for a WordPress.org review on the BioLinks admin page. The opt-in footer credit stays in the Appearance tab.
 
 = 1.2.0 =
 * Fix: click tracking silently stopped working once a page cache kept the BioLinks page longer than a day, because the security token embedded in the page expired. Tracking no longer depends on it, and requests coming from another site are rejected.
@@ -179,6 +194,12 @@ In the Appearance tab, enable the newsletter form and paste the form action URL 
 * Import from Click Tracker plugin
 
 == Upgrade Notice ==
+
+= 1.4.0 =
+Adds Unified login tokens, the only kind a new Meta app can create. Existing Instagram login connections keep working, with their posts and links.
+
+= 1.3.0 =
+Adds the Instagram post grid: link Instagram posts from WordPress and show them as a grid on the page.
 
 = 1.2.0 =
 Fixes click tracking on cached pages, adds page views, click-through rate, traffic sources, scheduled and highlighted links, section titles and link previews.

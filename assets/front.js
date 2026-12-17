@@ -49,7 +49,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     send('biolinks_view');
 
-    document.querySelectorAll('.biolinks-link, .biolinks-social').forEach(function (el) {
+    document.querySelectorAll('.biolinks-link, .biolinks-social, .biolinks-post').forEach(function (el) {
         el.addEventListener('click', function () {
             var id = this.getAttribute('data-id');
             if (!id) return;

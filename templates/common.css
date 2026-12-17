@@ -1,6 +1,8 @@
+/* Every one of these elements sets its own display, which beats the browser's [hidden] style. */
 .biolinks-link[hidden],
-.biolinks-section-title[hidden] {
-    display: none;
+.biolinks-section-title[hidden],
+.biolinks-post[hidden] {
+    display: none !important;
 }
 
 .biolinks-link.biolinks-link--featured {
@@ -108,4 +110,71 @@
     overflow: hidden;
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
+}
+
+.biolinks-posts {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+}
+
+.biolinks-post {
+    position: relative;
+    display: block;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 12px;
+    background: rgba(127, 127, 127, 0.2);
+}
+
+.biolinks-template-glass .biolinks-post {
+    border-radius: 16px;
+}
+
+.biolinks-post-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.2s ease;
+}
+
+.biolinks-post:hover .biolinks-post-image {
+    transform: scale(1.04);
+}
+
+.biolinks-post:focus-visible {
+    z-index: 1;
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px #fff;
+}
+
+.biolinks-template-minimal .biolinks-post:focus-visible,
+.biolinks-template-colorful .biolinks-post:focus-visible {
+    outline-color: #fff;
+}
+
+.biolinks-post-label {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 0.3rem 0.4rem;
+    background: var(--accent);
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* On the minimal template the page itself is the accent colour, so the label needs the inverse. */
+.biolinks-template-minimal .biolinks-post-label {
+    background: #fff;
+    color: var(--accent);
 }

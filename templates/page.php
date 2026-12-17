@@ -16,6 +16,8 @@ $biolinks_template  = in_array($biolinks_config['template'] ?? 'dark', ['dark', 
 $biolinks_page_url  = (string) get_permalink();
 $biolinks_desc      = $biolinks_bio !== '' ? $biolinks_bio : (string) get_bloginfo('description');
 $biolinks_now       = current_time('mysql');
+$biolinks_show_buttons = ($biolinks_config['show_buttons'] ?? '1') === '1';
+$biolinks_posts     = ($biolinks_config['show_post_grid'] ?? '1') === '1' ? BioLinks_DB::get_public_posts() : [];
 $biolinks_newsletter_action = (string) ($biolinks_config['newsletter_action'] ?? '');
 $biolinks_newsletter_field  = (string) ($biolinks_config['newsletter_field'] ?? '');
 $biolinks_newsletter = ($biolinks_config['newsletter_enabled'] ?? '0') === '1'
@@ -110,6 +112,7 @@ $biolinks_allowed_svg = [
         </div>
         <?php endif; ?>
 
+        <?php if ($biolinks_show_buttons): ?>
         <div class="biolinks-links">
             <?php foreach ($biolinks_links as $biolinks_link): ?>
                 <?php
@@ -142,6 +145,36 @@ $biolinks_allowed_svg = [
                 <?php endif; ?>
             <?php endforeach; ?>
         </div>
+        <?php endif; ?>
+
+        <?php if (!empty($biolinks_posts)): ?>
+        <div class="biolinks-posts">
+            <?php foreach ($biolinks_posts as $biolinks_post): ?>
+                <?php
+                    $biolinks_caption_lines = preg_split('/\R/u', trim((string) $biolinks_post->caption)) ?: [''];
+                    $biolinks_alt = mb_substr(trim($biolinks_caption_lines[0]), 0, 120);
+                    if ($biolinks_alt === '') {
+                        $biolinks_alt = (string) $biolinks_post->label !== '' ? (string) $biolinks_post->label : __('Instagram post', 'biolinks');
+                    }
+                    $biolinks_starts = $biolinks_timestamp($biolinks_post->starts_at ?? null);
+                    $biolinks_ends = $biolinks_timestamp($biolinks_post->ends_at ?? null);
+                    $biolinks_upcoming = !empty($biolinks_post->starts_at) && $biolinks_post->starts_at > $biolinks_now;
+                ?>
+                <a
+                    class="biolinks-post"
+                    href="<?php echo esc_url(BioLinks_Front::link_href($biolinks_post, $biolinks_config)); ?>"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-id="<?php echo (int) $biolinks_post->link_id; ?>"<?php if ($biolinks_starts): ?> data-start="<?php echo (int) $biolinks_starts; ?>"<?php endif; ?><?php if ($biolinks_ends): ?> data-end="<?php echo (int) $biolinks_ends; ?>"<?php endif; ?><?php if ($biolinks_upcoming): ?> hidden<?php endif; ?>
+                >
+                    <?php echo wp_get_attachment_image((int) $biolinks_post->attachment_id, 'medium', false, ['class' => 'biolinks-post-image', 'alt' => $biolinks_alt, 'loading' => 'lazy']); ?>
+                    <?php if ((string) $biolinks_post->label !== ''): ?>
+                    <span class="biolinks-post-label"><?php echo esc_html($biolinks_post->label); ?></span>
+                    <?php endif; ?>
+                </a>
+            <?php endforeach; ?>
+        </div>
+        <?php endif; ?>
 
         <?php if ($biolinks_newsletter): ?>
         <form class="biolinks-newsletter" method="post" action="<?php echo esc_url($biolinks_newsletter_action); ?>" target="_blank">
